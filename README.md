@@ -433,3 +433,67 @@ python src/dw_run.py status --dw-load-id 3
 - SUCCESS: lần đã đóng; muốn chạy lại phải tạo lần mới.
 
 Giữ nguyên dữ liệu đã commit và lịch sử các lần chạy.
+
+## Tiến độ hiện tại — 10/11/2026
+
+### 1. Kho dữ liệu và ETL
+
+- Đã triển khai PostgreSQL bằng Docker Compose.
+- Đã nạp dữ liệu nguồn vào Staging và thực hiện 57 kiểm tra chất lượng đầu vào.
+- Đã triển khai quy tắc phân loại sản phẩm: IN_SCOPE, OUT_OF_SCOPE và REVIEW.
+- Đã xây dựng và nạp các bảng dimension, bridge và fact.
+- Đã bổ sung nhật ký xử lý, đối soát dữ liệu và kiểm thử khả năng phục hồi.
+
+### 2. Data Mart
+
+Đã xây dựng và đối soát thành công ba view:
+
+| Data Mart | Số dòng |
+|---|---:|
+| mart.v_sales_daily | 1.249.442 |
+| mart.v_sales_promotion_weekly | 1.160.824 |
+| mart.v_campaign_coupon_summary | 27 |
+
+Tổng doanh số FMCG trong Sales Mart là **3.419.948,46**, khớp với dữ liệu Fact Sales.
+
+### 3. Điều phối bằng Apache Airflow
+
+- Đã triển khai Airflow bằng Docker Compose.
+- DAG `fmcg_check_environment` đã chạy thành công.
+- DAG `fmcg_dw_pipeline` đã chạy thành công với `dw_load_id=9`.
+- Pipeline gồm các bước kiểm tra dữ liệu, nạp dimension, bridge, fact, kiểm tra kho dữ liệu, kiểm thử phục hồi và xây dựng Data Mart.
+- Lần chạy thành công được ghi nhận mất khoảng 24 phút 46 giây.
+
+### 4. Dashboard Power BI
+
+Đã kết nối Power BI với PostgreSQL và thiết lập quan hệ giữa các bảng phục vụ phân tích.
+
+Các nội dung đã thực hiện:
+
+- KPI tổng doanh số, tổng sản lượng và giá trị bán trên đơn vị.
+- Biểu đồ doanh số theo ngày và ngành hàng.
+- Bộ lọc ngày và ngành hàng.
+- Biểu đồ Top 10 loại sản phẩm và Top 10 cửa hàng theo doanh số.
+- Ba KPI riêng cho giảm giá nhà bán lẻ, giảm giá coupon và hỗ trợ thêm theo coupon.
+- Biểu đồ các khoản giảm giá theo ngành hàng.
+- Nạp Mart phân tích trưng bày, quảng cáo và liên kết với chiều sản phẩm, cửa hàng, tuần.
+- Tạo bảng so sánh 5 điều kiện khuyến mãi theo doanh số, số nhóm sản phẩm–cửa hàng–tuần và doanh số bình quân mỗi nhóm.
+
+**Điểm đang dừng:** Trang “Trưng bày và quảng cáo” đã có bảng so sánh; chưa hoàn thiện hai biểu đồ và bố cục trang.
+
+### 5. Công việc tiếp theo
+
+- Hoàn thiện trang Trưng bày và quảng cáo, bổ sung biểu đồ và bộ lọc tuần.
+- Xây dựng trang Chiến dịch và coupon.
+- Kiểm tra tính chính xác của các measure và tương tác bộ lọc.
+- Thống nhất bố cục, màu sắc, tiêu đề và đơn vị hiển thị.
+- Tổng hợp các nhận xét phân tích từ dashboard.
+
+Các so sánh về khuyến mãi mang tính mô tả trong phạm vi dữ liệu, không khẳng định quan hệ nhân quả.
+
+## Khởi động để tiếp tục làm việc
+
+Mở Docker Desktop, sau đó chạy tại thư mục dự án:
+
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d
