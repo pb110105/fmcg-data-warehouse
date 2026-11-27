@@ -500,7 +500,7 @@ def run(conn, folder):
             f"SKIP | Batch {existing[0]} đã SUCCESS; "
             "không nạp thêm dữ liệu."
         )
-        return
+        return existing[0]
 
     if existing:
         batch_id = existing[0]
@@ -583,6 +583,7 @@ def run(conn, folder):
             (f"{type(exc).__name__}: {exc}"[:4000], batch_id),
         )
         raise
+    return batch_id
 
 
 def main():

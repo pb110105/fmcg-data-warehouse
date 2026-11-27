@@ -480,18 +480,7 @@ Các nội dung đã thực hiện:
 - Tạo bảng so sánh 5 điều kiện khuyến mãi theo doanh số, số nhóm sản phẩm–cửa hàng–tuần và doanh số bình quân mỗi nhóm.
 
 **Điểm đang dừng:** Trang “Trưng bày và quảng cáo” đã có bảng so sánh; chưa hoàn thiện hai biểu đồ và bố cục trang.
-
-### 5. Công việc tiếp theo
-
-- Hoàn thiện trang Trưng bày và quảng cáo, bổ sung biểu đồ và bộ lọc tuần.
-- Xây dựng trang Chiến dịch và coupon.
-- Kiểm tra tính chính xác của các measure và tương tác bộ lọc.
-- Thống nhất bố cục, màu sắc, tiêu đề và đơn vị hiển thị.
-- Tổng hợp các nhận xét phân tích từ dashboard.
-
-Các so sánh về khuyến mãi mang tính mô tả trong phạm vi dữ liệu, không khẳng định quan hệ nhân quả.
-
-## Khởi động để tiếp tục làm việc
+## Khởi động
 
 Mở Docker Desktop, sau đó chạy tại thư mục dự án:
 

@@ -6,8 +6,27 @@ import pendulum
 from airflow.sdk import DAG, Param
 from airflow.providers.standard.operators.bash import BashOperator
 
+STAGING_COMMAND = r'''
+set -e
+"$ETL_PYTHON" - <<'PY'
+import sys
 
-# Khởi tạo hoặc tìm lần chạy DW phù hợp.
+sys.path.insert(0, "/opt/fmcg/src")
+
+from load_staging import ROOT, connect_db, run
+
+folder = ROOT / "data/raw/complete_journey"
+
+with connect_db() as conn:
+    conn.execute("SET TIME ZONE 'UTC'")
+    batch_id = run(conn, folder)
+
+if batch_id is None:
+    raise RuntimeError("Chương trình nạp Staging không trả về mã batch")
+
+print(batch_id)
+PY
+'''
 START_COMMAND = r'''
 set -e
 "$ETL_PYTHON" - <<'PY'
@@ -123,7 +142,7 @@ PY
 
 with DAG(
     dag_id="fmcg_dw_pipeline",
-    description="Điều phối DW và Data Mart từ Staging đã nạp",
+    description="Điều phối nạp Staging, kho dữ liệu và Data Mart",
     start_date=pendulum.datetime(
         2026, 1, 1, tz="Asia/Ho_Chi_Minh"
     ),
@@ -150,18 +169,28 @@ with DAG(
     },
     tags=["fmcg", "dw", "etl"],
 ) as dag:
+    load_staging = BashOperator(
+        task_id="load_staging",
+        cwd="/opt/fmcg",
+        bash_command=STAGING_COMMAND,
+        append_env=True,
+        do_xcom_push=True,
+    )
 
     initialize = BashOperator(
         task_id="initialize_dw",
         cwd="/opt/fmcg",
         bash_command=START_COMMAND,
         env={
-            "SOURCE_BATCH_ID": "{{ params.batch_id }}",
+            "SOURCE_BATCH_ID": (
+                "{{ ti.xcom_pull(task_ids='load_staging') }}"
+            ),
             "FORCE_RERUN": "{{ params.force_rerun }}",
         },
         append_env=True,
         do_xcom_push=True,
     )
+    load_staging >> initialize
 
     steps = [
         ("check_quality", ["src/check_dw_quality.py"]),
