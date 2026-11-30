@@ -68,7 +68,6 @@ CREATE TABLE staging.stg_coupon_redemptions (
     redemption_date DATE
 );
 
--- Thêm metadata và ràng buộc kỹ thuật cho cả tám bảng.
 DO $$
 DECLARE
     table_name TEXT;

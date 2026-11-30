@@ -11,9 +11,8 @@ set -e
 "$ETL_PYTHON" - <<'PY'
 import sys
 
-sys.path.insert(0, "/opt/fmcg/src")
-
-from load_staging import ROOT, connect_db, run
+sys.path.insert(0, "/opt/fmcg")
+from src.staging.load_staging import ROOT, connect_db, run
 
 folder = ROOT / "data/raw/complete_journey"
 
@@ -33,10 +32,9 @@ set -e
 import os
 import sys
 
-sys.path.insert(0, "/opt/fmcg/src")
-
-from load_staging import ROOT, connect_db
-from dw_run import start_run
+sys.path.insert(0, "/opt/fmcg")
+from src.staging.load_staging import ROOT, connect_db
+from src.pipeline.dw_run import start_run
 
 batch_id = int(os.environ["SOURCE_BATCH_ID"])
 force_rerun = os.environ["FORCE_RERUN"].lower() == "true"
@@ -52,13 +50,10 @@ with connect_db() as conn:
 
 print(f"INFO | {action} | dw_load_id={run_id} | {state}")
 
-# Dòng cuối được đưa vào XCom để các task sau lấy ID.
 print(run_id)
 PY
 '''
 
-
-# Chạy một bước bằng môi trường Python ETL riêng.
 STEP_COMMAND = r'''
 set -e
 "$ETL_PYTHON" - <<'PY'
@@ -67,10 +62,10 @@ import os
 import subprocess
 import sys
 
-sys.path.insert(0, "/opt/fmcg/src")
+sys.path.insert(0, "/opt/fmcg")
 
-from load_staging import connect_db
-from dw_run import mark_failed
+from src.staging.load_staging import connect_db
+from src.pipeline.dw_run import mark_failed
 
 run_id = int(os.environ["DW_LOAD_ID"])
 step = os.environ["ETL_STEP"]
@@ -87,7 +82,6 @@ if row is None:
 
 state = row[0]
 
-# Khi DW đã SUCCESS, chỉ chạy bước Data Mart.
 if state == "SUCCESS" and step != "build_marts":
     print(f"SKIP | {step} | dw_load_id={run_id} đã SUCCESS")
     sys.exit(0)
@@ -115,8 +109,6 @@ result = subprocess.run(
 )
 
 if result.returncode != 0:
-    # Loader có thể đã tự đánh dấu FAILED.
-    # Chỉ bổ sung xử lý nếu lần chạy vẫn RUNNING.
     with connect_db() as conn:
         current = conn.execute(
             "SELECT status FROM audit.dw_load WHERE dw_load_id = %s",
@@ -193,19 +185,31 @@ with DAG(
     load_staging >> initialize
 
     steps = [
-        ("check_quality", ["src/check_dw_quality.py"]),
-        ("load_date_week", ["src/load_dim_date_week.py"]),
-        ("load_product", ["src/load_dim_product.py"]),
-        ("load_household_store", ["src/load_dim_household_store.py"]),
-        ("load_campaign_coupon", ["src/load_dim_campaign_coupon.py"]),
-        ("load_bridges", ["src/load_bridges.py"]),
-        ("load_sales", ["src/load_fact_sales.py"]),
-        ("load_promotion", ["src/load_fact_promotion_weekly.py"]),
-        ("load_redemptions", ["src/load_fact_coupon_redemption.py"]),
-        ("verify_dw", ["src/verify_dw.py"]),
-        ("test_recovery", ["src/test_dw_recovery.py"]),
-        ("finish_dw", ["src/dw_run.py", "finish"]),
-        ("build_marts", ["src/build_marts.py"]),
+        ("check_quality", ["-m", "src.quality.check_dw_quality"]),
+        ("load_date_week", ["-m", "src.warehouse.load_dim_date_week"]),
+        ("load_product", ["-m", "src.warehouse.load_dim_product"]),
+        (
+            "load_household_store",
+            ["-m", "src.warehouse.load_dim_household_store"],
+        ),
+        (
+            "load_campaign_coupon",
+            ["-m", "src.warehouse.load_dim_campaign_coupon"],
+        ),
+        ("load_bridges", ["-m", "src.warehouse.load_bridges"]),
+        ("load_sales", ["-m", "src.warehouse.load_fact_sales"]),
+        (
+            "load_promotion",
+            ["-m", "src.warehouse.load_fact_promotion_weekly"],
+        ),
+        (
+            "load_redemptions",
+            ["-m", "src.warehouse.load_fact_coupon_redemption"],
+        ),
+        ("verify_dw", ["-m", "src.quality.verify_dw"]),
+        ("test_recovery", ["-m", "tests.test_dw_recovery"]),
+        ("finish_dw", ["-m", "src.pipeline.dw_run", "finish"]),
+        ("build_marts", ["-m", "src.marts.build_marts"]),
     ]
 
     previous = initialize

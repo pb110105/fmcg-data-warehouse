@@ -1,7 +1,3 @@
-# src/check_source_price.R
-# Kiểm tra số lượng, doanh số và giảm giá.
-# Các công thức suy ra bên dưới chỉ dùng để khảo sát.
-
 data_dir <- "data/raw/complete_journey"
 scope_path <- paste0(
   "data/landing/fmcg_classification_v1_3/",
@@ -41,7 +37,6 @@ stopifnot(
   !anyDuplicated(scope$product_id)
 )
 
-# Ghép bằng match để giữ nguyên số dòng giao dịch
 product_index <- match(
   as.character(tx$product_id),
   as.character(products$product_id)
@@ -72,7 +67,6 @@ inspect_prices <- function(d, label) {
   cat(label, "—", nrow(d), "dong\n")
   cat("========================================\n")
 
-  # Kiểm tra dấu và giá trị thiếu
   stats <- do.call(rbind, lapply(fields, function(field) {
     x <- d[[field]]
     finite_x <- x[is.finite(x)]
@@ -97,7 +91,6 @@ inspect_prices <- function(d, label) {
   cpn <- d$coupon_disc
   m <- d$coupon_match_disc
 
-  # Kiểm tra theo cent để tránh sai số số thực khi so sánh tiền
   sc <- round(s * 100)
   rc <- round(r * 100)
   cc <- round(cpn * 100)
@@ -139,7 +132,6 @@ inspect_prices <- function(d, label) {
     na.rm = TRUE
   ))
 
-  # Công thức ứng viên, CHƯA phải KPI đã được chốt
   candidates <- data.frame(
     customer_payment_candidate = (sc - cc) / 100,
     before_discount_candidate = (sc + rc + mc) / 100

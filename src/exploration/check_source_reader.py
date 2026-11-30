@@ -1,7 +1,7 @@
 from pathlib import Path
 import pyreadr
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data" / "raw" / "complete_journey"
 
 EXPECTED_ROWS = {

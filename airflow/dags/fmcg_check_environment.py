@@ -34,13 +34,13 @@ import pandas
 import pyreadr
 import psycopg
 
-sys.path.insert(0, "/opt/fmcg/src")
+sys.path.insert(0, "/opt/fmcg")
 
-from load_staging import connect_db
+	from src.staging.load_staging import connect_db
 
 required_paths = [
-    "/opt/fmcg/src/dw_run.py",
-    "/opt/fmcg/src/build_marts.py",
+    "/opt/fmcg/src/pipeline/dw_run.py",
+    "/opt/fmcg/src/marts/build_marts.py",
     "/opt/fmcg/sql/mart/01_create_views.sql",
     "/opt/fmcg/data/raw/complete_journey",
     "/opt/fmcg/data/landing/fmcg_classification_v1_3",
@@ -53,7 +53,6 @@ for item in required_paths:
 print("PASS | Thư viện và đường dẫn ETL")
 
 with connect_db() as conn:
-    # Chỉ đọc dữ liệu, không nạp hoặc cập nhật.
     with conn.transaction():
         conn.execute("SET TRANSACTION READ ONLY")
 

@@ -1,6 +1,3 @@
-# src/check_source_time.R
-# Chỉ kiểm tra dữ liệu nguồn, chưa chuyển đổi hoặc sửa thời gian.
-
 data_dir <- "data/raw/complete_journey"
 
 transactions <- readRDS(
@@ -28,8 +25,6 @@ has_source_tz <- length(source_tz) > 0L &&
   !is.na(source_tz[1]) &&
   nzchar(source_tz[1])
 
-# Khi nguồn không ghi múi giờ, dùng UTC để khảo sát tạm.
-# Đây chưa phải quyết định múi giờ nghiệp vụ.
 inspect_tz <- if (has_source_tz) source_tz[1] else "UTC"
 
 cat("\nMui gio dung de khao sat:", inspect_tz, "\n")
@@ -85,7 +80,6 @@ week_summary <- do.call(
 week_summary <- week_summary[order(week_summary$week), ]
 rownames(week_summary) <- NULL
 
-# Thứ: 1 = Thứ Hai, ..., 7 = Chủ nhật
 print(week_summary, row.names = FALSE)
 
 cat("\n=== 4. MOT NGAY CO NHIEU WEEK KHONG? ===\n")
@@ -109,7 +103,6 @@ print(head(conflicting_dates, 20), row.names = FALSE)
 
 cat("\n=== 5. DOI CHIEU HAI CACH DANH SO TUAN ===\n")
 
-# Chỉ so sánh để tìm quy luật, chưa chọn cách nào làm chuẩn.
 comparison <- data.frame(
   source_week = as.integer(week[valid]),
   iso_week = as.integer(format(dates[valid], "%V")),
@@ -126,7 +119,6 @@ cat(
   sum(comparison$source_week != comparison$sunday_week_plus_1), "\n"
 )
 
-# Giữ miền week giao dịch, giải phóng bộ nhớ trước khi đọc promotions
 transaction_weeks <- sort(unique(week[!is.na(week)]))
 
 rm(transactions, ts, week, dates, date_groups,

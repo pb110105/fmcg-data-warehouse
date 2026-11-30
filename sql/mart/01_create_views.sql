@@ -1,4 +1,3 @@
--- 1. Bán hàng theo ngày – sản phẩm – cửa hàng
 CREATE OR REPLACE VIEW mart.v_sales_daily AS
 SELECT
     s.date_key,
@@ -16,8 +15,6 @@ GROUP BY
     s.product_key,
     s.store_key;
 
-
--- 2. Bán hàng theo tuần và điều kiện trưng bày/mailer
 CREATE OR REPLACE VIEW mart.v_sales_promotion_weekly AS
 WITH sales_weekly AS (
     SELECT
@@ -48,8 +45,6 @@ LEFT JOIN dw.fact_promotion_weekly p
    AND p.store_key = s.store_key
    AND p.week_key = s.week_key;
 
-
--- 3. Thống kê chiến dịch và sử dụng coupon
 CREATE OR REPLACE VIEW mart.v_campaign_coupon_summary AS
 WITH recipients AS (
     SELECT

@@ -3,7 +3,6 @@
 
 BEGIN TRANSACTION READ ONLY;
 
--- 1. Tổng hợp ràng buộc theo schema.
 \echo === 1. CONSTRAINT SUMMARY ===
 
 SELECT
@@ -19,7 +18,6 @@ WHERE n.nspname IN ('audit', 'staging', 'dw')
 GROUP BY n.nspname
 ORDER BY n.nspname;
 
--- 2. Bảng thiếu khóa chính: kỳ vọng không có dòng nào.
 \echo === 2. TABLES WITHOUT PRIMARY KEY ===
 
 SELECT
@@ -37,7 +35,6 @@ WHERE n.nspname IN ('audit', 'staging', 'dw')
   )
 ORDER BY n.nspname, t.relname;
 
--- 3. Khóa chính, khóa ngoại và UNIQUE của kho dữ liệu.
 \echo === 3. DW KEY DEFINITIONS ===
 
 SELECT
@@ -54,7 +51,6 @@ WHERE n.nspname = 'dw'
   AND c.contype IN ('p', 'f', 'u')
 ORDER BY c.conrelid::regclass::text, constraint_type, definition;
 
--- 4. Ràng buộc chưa được xác thực: kỳ vọng không có dòng nào.
 \echo === 4. UNVALIDATED CONSTRAINTS ===
 
 SELECT
@@ -67,7 +63,6 @@ WHERE n.nspname IN ('audit', 'staging', 'dw')
   AND NOT c.convalidated
 ORDER BY n.nspname, c.conname;
 
--- 5. CHECK của các domain: kiểm soát mã, số lượng và tiền.
 \echo === 5. DW DOMAIN CHECKS ===
 
 SELECT

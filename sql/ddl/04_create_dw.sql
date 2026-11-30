@@ -1,17 +1,14 @@
 BEGIN;
 
--- Mã bắt buộc không rỗng.
 CREATE DOMAIN dw.source_code AS TEXT
     CHECK (length(btrim(VALUE)) > 0);
 
--- Số lượng không âm, hữu hạn.
 CREATE DOMAIN dw.quantity_value AS NUMERIC
     CHECK (
         VALUE >= 0
         AND VALUE < 'Infinity'::numeric
     );
 
--- Tiền không âm, hữu hạn và có độ chính xác tới cent.
 CREATE DOMAIN dw.money_value AS NUMERIC
     CHECK (
         VALUE >= 0
@@ -141,7 +138,6 @@ CREATE TABLE dw.dim_campaign (
 
     CHECK (start_date <= end_date),
 
-    -- Dùng để kiểm tra cặp khóa/mã trong Dim_Coupon.
     UNIQUE (campaign_key, campaign_id)
 );
 
@@ -221,7 +217,6 @@ CREATE TABLE dw.fact_sales (
     coupon_disc dw.money_value NOT NULL,
     coupon_match_disc dw.money_value NOT NULL,
 
-    -- Sinh cờ từ measure để không bị lệch với giá trị thực tế.
     quantity_zero_flag BOOLEAN
         GENERATED ALWAYS AS (quantity = 0) STORED,
 

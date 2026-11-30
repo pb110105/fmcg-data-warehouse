@@ -1,10 +1,5 @@
-# src/view_source_data.R
-# Xem dữ liệu nguồn Complete Journey trong VS Code.
-# Không sửa dữ liệu nguồn và không xuất CSV.
-
 data_dir <- "data/raw/complete_journey"
 
-# Đọc một file RDA hoặc RDS
 read_source <- function(filename) {
   path <- file.path(data_dir, filename)
 
@@ -28,7 +23,6 @@ read_source <- function(filename) {
   env[[object_names[1]]]
 }
 
-# 1. Đọc các bảng nguồn
 products <- read_source("products.rda")
 demographics <- read_source("demographics.rda")
 campaigns <- read_source("campaigns.rda")
@@ -37,7 +31,6 @@ coupons <- read_source("coupons.rda")
 coupon_redemptions <- read_source("coupon_redemptions.rda")
 transactions <- read_source("transactions.rds")
 
-# 2. Promotions lớn: đổi FALSE thành TRUE khi cần đọc
 load_promotions <- FALSE
 
 tables <- list(
@@ -55,7 +48,6 @@ if (load_promotions) {
   tables[["promotions"]] <- promotions
 }
 
-# 3. Tổng quan số dòng và số cột
 overview <- data.frame(
   table_name = names(tables),
   rows = vapply(tables, nrow, integer(1)),
@@ -65,7 +57,6 @@ overview <- data.frame(
 
 print(overview)
 
-# 4. Thông tin từng cột: tên, kiểu dữ liệu và số giá trị thiếu
 column_details <- do.call(
   rbind,
   lapply(names(tables), function(table_name) {
@@ -87,7 +78,6 @@ column_details <- do.call(
 
 print(column_details, row.names = FALSE)
 
-# 5. Hàm mở bảng: mặc định hiển thị 200 dòng đầu
 show_table <- function(table_name, n = 200L) {
   if (!table_name %in% names(tables)) {
     stop("Bảng chưa được nạp: ", table_name)
@@ -106,20 +96,6 @@ show_table <- function(table_name, n = 200L) {
   }
 }
 
-# 6. Mở bảng tổng quan khi chạy trong phiên R tương tác
 if (interactive()) {
   View(overview)
 }
-
-# Chạy riêng các lệnh dưới đây khi muốn xem từng bảng:
-# show_table("products")
-# show_table("demographics")
-# show_table("campaigns")
-# show_table("campaign_descriptions", Inf)
-# show_table("coupons")
-# show_table("coupon_redemptions")
-# show_table("transactions")
-# show_table("promotions")  # Cần load_promotions <- TRUE
-#
-# Xem thông tin các cột:
-# View(column_details)

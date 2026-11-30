@@ -10,6 +10,7 @@ services:
 
     volumes:
       - airflow_db_data:/var/lib/postgresql/data
+      
 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
@@ -44,7 +45,6 @@ services:
 
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin"
 
-      # Kết nối từ container Airflow đến PostgreSQL của DW.
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:?Missing POSTGRES_DB}
@@ -60,6 +60,7 @@ services:
       - airflow_home:/opt/airflow
       - ./airflow/dags:/opt/airflow/dags:ro
       - ./src:/opt/fmcg/src:ro
+      - ./tests:/opt/fmcg/tests:ro
       - ./sql:/opt/fmcg/sql:ro
       - ./data:/opt/fmcg/data:ro
 

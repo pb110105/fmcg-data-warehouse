@@ -6,11 +6,9 @@ import pyreadr
 
 IN = {'GROCERY','FROZEN GROCERY','PRODUCE','MEAT','MEAT-PCKGD','SEAFOOD','SEAFOOD-PCKGD','DELI','PASTRY'}
 OUT = {'FUEL','FLORAL','GARDEN CENTER','RESTAURANT','TRAVEL & LEISURE','PHOTO & VIDEO','TOYS','POSTAL CENTER','AUTOMOTIVE','ELECT &PLUMBING','HOUSEWARES','CNTRL/STORE SUP','CHARITABLE CONT','GM MERCH EXP','COUPON','SPIRITS'}
-# Exact observed categories requiring review, never fuzzy keyword matching.
 REVIEW_CATEGORY = {'COUPON/MISC ITEMS','COUPON','BOTTLE DEPOSITS','DELI SUPPLIES','MEAT SUPPLIES','PROD SUPPLIES','PET CARE SUPPLIES','MISCELLANEOUS','MEAT - MISC','SEAFOOD - MISC','PKG.SEAFOOD MISC','SEASONAL','LIQUOR','BEERS/ALES','DOMESTIC WINE','MISC WINE','IMPORTED WINE'}
 VERSION = '1.3-cosmetics-and-exclusions'
 
-# Các type đã xem xét, chỉ áp dụng trong department DRUG GM.
 PERSONAL_CARE_TYPES = {
     "SOAP - LIQUID & BAR": {
         "BAR SOAP",
@@ -209,7 +207,6 @@ COSMETICS_TYPES = {
     },
 }
 
-# Khóa là (department, category), giá trị là các type ngoài phạm vi.
 EXCLUDED_TYPES = {
     ("COSMETICS", "COSMETIC ACCESSORIES"): {
         "BANDANA/SCARVES",
@@ -290,7 +287,6 @@ def main():
         p.loc[mask, "scope_reason"] = (
             "Reviewed personal-care category/type"
         )
-    # Bổ sung thực phẩm và đồ uống thuộc NUTRITION.
     for category, product_types in NUTRITION_TYPES.items():
         mask = (
             p["scope_status"].eq("REVIEW")
@@ -303,7 +299,6 @@ def main():
         p.loc[mask, "scope_reason"] = (
             "Reviewed nutrition food/beverage category/type"
         )
-        # Bổ sung mỹ phẩm tiêu hao.
     for category, product_types in COSMETICS_TYPES.items():
         mask = (
             p["scope_status"].eq("REVIEW")
@@ -317,7 +312,6 @@ def main():
             "Reviewed consumable cosmetics category/type"
         )
 
-    # Loại dụng cụ lâu bền và dịch vụ đã xác định.
     for (department, category), product_types in EXCLUDED_TYPES.items():
         mask = (
             p["scope_status"].eq("REVIEW")
@@ -331,13 +325,11 @@ def main():
             "Reviewed durable goods/accessories or services"
         )
     p['scope_rule_version']=VERSION
-    # Missing products receive a distinct decision for each source ID.
     missing=sorted(set(t.product_id)-set(p.product_id))
     extra=pd.DataFrame({'product_id':missing,'scope_status':'REVIEW','scope_reason':'Product missing from lookup','scope_rule_version':VERSION})
     decisions=pd.concat([p,extra],ignore_index=True)
     joined=t.merge(decisions[['product_id','scope_status']],on='product_id',how='left',validate='many_to_one')
     assert len(joined)==len(t) and joined.scope_status.notna().all()
-    # Source monetary values have cents; use integer cents for reconciliation.
     cents=t.sales_value.mul(100).round().astype('int64')
     assert (t.sales_value.mul(100)-cents).abs().max()<1e-6
     joined['sales_cents']=cents.to_numpy()

@@ -15,8 +15,6 @@ CREATE TABLE audit.etl_batch (
     CHECK (status <> 'SUCCESS' OR finished_at IS NOT NULL)
 );
 
--- Ngăn hai batch đang chạy/thành công cho cùng đầu vào và phiên bản.
--- Batch FAILED không ngăn việc thử lại.
 CREATE UNIQUE INDEX uq_etl_batch_active_input
 ON audit.etl_batch (
     dataset_name,

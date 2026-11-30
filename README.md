@@ -109,7 +109,6 @@ các bảng hoặc view phục vụ phân tích.
 | `mart`    | Dữ liệu phục vụ các nhóm KPI          |
 | `audit`   | Nhật ký, lỗi và kết quả đối soát      |
 
-Chi tiết xem `docs/architecture/high_level_architecture.md`.
 
 ## 6. Mô hình kho dữ liệu
 
@@ -167,7 +166,6 @@ Các Data Mart dưới đây thuộc thiết kế dự kiến, chưa được tr
 | `mart_campaign_coupon`    | Hộ nhận chiến dịch và sử dụng coupon               |
 
 Dashboard Power BI sẽ được xây dựng sau khi hoàn thiện Data Mart.
-Định nghĩa chi tiết nằm trong `docs/requirements/kpi_definitions.md`.
 
 ## 8. Công nghệ sử dụng và kế hoạch triển khai
 
@@ -193,10 +191,6 @@ Airflow và Power BI thuộc các giai đoạn tiếp theo.
 | `data/raw/complete_journey/` | Tám tệp nguồn nguyên bản              |
 | `data/raw/README.md`         | Hướng dẫn chuẩn bị dữ liệu            |
 | `data/landing/`              | Bản chuyển đổi trung gian nếu cần     |
-| `docs/dataset/`              | Nguồn, kiểm kê, từ điển và chất lượng |
-| `docs/requirements/`         | Phạm vi, câu hỏi nghiệp vụ và KPI     |
-| `docs/architecture/`         | Kiến trúc hệ thống                    |
-| `docs/project/`              | Kế hoạch và tiến độ                   |
 | `src/`                       | Mã nguồn xử lý dữ liệu                |
 | `sql/`                       | DDL, truy vấn và Data Mart            |
 | `airflow/`                   | DAG và cấu hình liên quan             |
@@ -217,8 +211,6 @@ các giới hạn của nguồn vẫn cần được xét khi phân tích.
 * Phạm vi cửa hàng của giao dịch và khuyến mãi khác nhau.
 * Công thức giá cần phân biệt giá trị nhà bán lẻ nhận và tiền khách trả.
 
-
-Số liệu và hướng xử lý được quản lý tập trung trong `docs/dataset/data_quality_findings.md`.
 
 ## 11. Trạng thái hiện tại
 

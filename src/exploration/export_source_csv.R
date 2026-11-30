@@ -1,6 +1,3 @@
-# Chuyển dữ liệu RDA/RDS sang CSV.
-# Giữ nguyên file nguồn, xử lý lần lượt để giảm sử dụng RAM.
-
 input_dir <- "data/raw/complete_journey"
 output_dir <- "data/raw/complete_journey_csv"
 
@@ -26,10 +23,8 @@ export_csv <- function(tbl, filename) {
     stop("Đối tượng không phải bảng: ", filename)
   }
 
-  # Tạo bản xuất riêng; không thay đổi dữ liệu nguồn
   out <- as.data.frame(tbl)
 
-  # CSV không lưu kiểu ngày giờ: xuất chuỗi kèm độ lệch múi giờ
   for (column in names(out)) {
     if (inherits(out[[column]], "POSIXt")) {
       source_tz <- attr(out[[column]], "tzone")

@@ -36,17 +36,3 @@ Giữ nguyên tên và định dạng tệp. Không đổi đuôi `.rda` hoặc 
 * Nếu cần chuyển định dạng, lưu bản chuyển đổi trong `data/landing/`.
 * Việc làm sạch, loại trùng và lọc phạm vi FMCG được thực hiện trong ETL.
 * Kiểm kê tên tệp, kích thước và mã SHA-256 để nhận diện phiên bản dữ liệu.
-
-## 4. Tài liệu liên quan
-
-Các đường dẫn dưới đây tính từ thư mục gốc project:
-
-| Tài liệu                                 | Nội dung                                     |
-| ---------------------------------------- | -------------------------------------------- |
-| `docs/dataset/data_source.md`            | Nguồn, phiên bản và giới hạn dữ liệu         |
-| `docs/dataset/source_inventory.md`       | Kiểm kê tệp và bảng nguồn                    |
-| `docs/dataset/source_data_dictionary.md` | Ý nghĩa các cột                              |
-| `docs/dataset/data_quality_findings.md`  | Kết quả kiểm tra và quy tắc xử lý dự kiến    |
-| `docs/dataset/fmcg_scope.md`             | Quy tắc xác định sản phẩm thuộc phạm vi FMCG |
-
-Dữ liệu được sử dụng phục vụ học tập và nghiên cứu. Khi sử dụng hoặc phân phối lại, cần tuân thủ điều kiện của nguồn cung cấp.
