@@ -1,135 +1,94 @@
 # FMCG Retail Data Warehouse
+Đề tài:
+> **Xây dựng hệ thống kho dữ liệu bán lẻ FMCG phục vụ phân tích doanh số, giá bán và hiệu quả khuyến mãi**
+
+| MSSV | Họ và tên |
+|---|---|
+| 23133006 | Phạm Trần Quốc Bảo |
 
 ## 1. Giới thiệu
 
-Tiểu luận chuyên ngành với đề tài:
+Dự án sử dụng bộ dữ liệu dunnhumby – The Complete Journey từ gói R `completejourney`. Dữ liệu gồm các giao dịch bán lẻ, danh mục sản phẩm, thông tin trưng bày, quảng cáo, chiến dịch và sử dụng coupon.
 
-> **Xây dựng hệ thống kho dữ liệu bán lẻ FMCG phục vụ phân tích doanh số, giá bán và hiệu quả khuyến mãi**
+Dữ liệu nguồn được đọc bằng Python và nạp vào PostgreSQL. Từ lớp Staging, hệ thống kiểm tra dữ liệu, xác định phạm vi sản phẩm FMCG và nạp vào các bảng Dimension, Bridge và Fact. Các view trong Data Mart tổng hợp dữ liệu phục vụ báo cáo Power BI.
 
-Dự án sử dụng bộ dữ liệu **dunnhumby – The Complete Journey**, theo phiên bản được phân phối trong dự án R `completejourney`.
+Apache Airflow điều phối quá trình từ nạp Staging đến xây dựng Data Mart. Trạng thái xử lý và kết quả kiểm tra được lưu trong schema `audit` để theo dõi và đối soát khi cần.
 
-Hệ thống đã tiếp nhận dữ liệu nguồn, kiểm tra chất lượng và thực hiện ETL vào kho dữ liệu PostgreSQL. Các bước tiếp theo gồm điều phối bằng Airflow, xây dựng Data Mart và dashboard Power BI.
+## 2. Nội dung phân tích
 
-Đề tài được thực hiện theo hình thức cá nhân.
+Kho dữ liệu được xây dựng để trả lời các nhóm câu hỏi sau:
 
-| MSSV     | Họ và tên          |
-| -------- | ------------------ |
-| 23133006 | Phạm Trần Quốc Bảo |
+- Doanh số và sản lượng thay đổi như thế nào theo thời gian, ngành hàng, sản phẩm và cửa hàng?
+- Giá trị bán bình quân trên đơn vị khác nhau như thế nào giữa các nhóm sản phẩm?
+- Các khoản giảm giá nhà bán lẻ, coupon và hỗ trợ thêm theo coupon được ghi nhận ra sao?
+- Kết quả bán hàng khác nhau như thế nào giữa các điều kiện trưng bày và quảng cáo?
+- Có bao nhiêu hộ nhận chiến dịch và sử dụng coupon trong từng chiến dịch?
 
-## 2. Mục tiêu
+Phân tích bán hàng và giá trị bán trên đơn vị chỉ sử dụng sản phẩm thuộc phạm vi FMCG đã chọn. Phần chiến dịch và coupon sử dụng toàn bộ dữ liệu nguồn liên quan, vì bản ghi sử dụng coupon không cho biết sản phẩm thực tế đã mua.
 
-* Khảo sát cấu trúc và chất lượng dữ liệu.
-* Xác định phạm vi sản phẩm FMCG.
-* Thiết kế kho dữ liệu phục vụ nhiều nghiệp vụ liên quan.
-* Xây dựng ETL có khả năng chạy lại và đối soát.
-* Phân tích doanh số, giá trị bán trên đơn vị và các khoản giảm giá.
-* So sánh kết quả bán hàng theo trưng bày và quảng cáo.
-* Thống kê hộ nhận chiến dịch và sử dụng coupon.
-* Xây dựng dashboard Power BI.
+Dự án không thực hiện dự báo, Machine Learning, RFM hoặc khai phá giỏ hàng. Do nguồn thiếu thông tin chi phí, báo cáo cũng không tính lợi nhuận hay ROI và không dùng kết quả so sánh để khẳng định tác động nhân quả của khuyến mãi.
 
 ## 3. Dữ liệu nguồn
 
-Dữ liệu được lưu tại `data/raw/complete_journey/`.
+Tám tệp nguồn được đặt trong `data/raw/complete_journey/`.
 
-| Tệp                         |    Số dòng | Nội dung                                  |
-| --------------------------- | ---------: | ----------------------------------------- |
-| `transactions.rds`          |  1.469.307 | Giao dịch mua sản phẩm                    |
-| `promotions.rds`            | 20.940.529 | Trưng bày và quảng cáo                    |
-| `products.rda`              |     92.331 | Danh mục sản phẩm                         |
-| `demographics.rda`          |        801 | Nhân khẩu học của một phần hộ gia đình    |
-| `campaigns.rda`             |      6.589 | Hộ gia đình nhận chiến dịch               |
-| `campaign_descriptions.rda` |         27 | Mô tả chiến dịch                          |
-| `coupons.rda`               |    116.204 | Coupon áp dụng cho sản phẩm và chiến dịch |
-| `coupon_redemptions.rda`    |      2.102 | Ghi nhận sử dụng coupon                   |
+| Tệp | Số dòng | Nội dung |
+|---|---:|---|
+| `transactions.rds` | 1.469.307 | Giao dịch mua sản phẩm |
+| `promotions.rds` | 20.940.529 | Thông tin trưng bày và quảng cáo |
+| `products.rda` | 92.331 | Danh mục sản phẩm |
+| `demographics.rda` | 801 | Thông tin nhân khẩu học của một phần hộ gia đình |
+| `campaigns.rda` | 6.589 | Hộ gia đình nhận chiến dịch |
+| `campaign_descriptions.rda` | 27 | Mô tả và thời gian chiến dịch |
+| `coupons.rda` | 116.204 | Sản phẩm và chiến dịch áp dụng coupon |
+| `coupon_redemptions.rda` | 2.102 | Bản ghi sử dụng coupon |
 
-Các số liệu trên là quy mô nguồn trước khi lọc FMCG và xử lý chất lượng.
+Đây là số dòng của dữ liệu nguồn, trước khi xác định phạm vi FMCG và xử lý để nạp vào kho dữ liệu.
 
-Bảng giao dịch có:
+Bảng giao dịch có 155.848 giỏ hàng, 2.469 hộ gia đình, 457 mã cửa hàng và 68.509 mã sản phẩm phân biệt. Ngày giao dịch nằm trong khoảng 01/01/2017 đến 31/12/2017 khi quy đổi theo `America/New_York`.
 
-* 155.848 giỏ hàng phân biệt.
-* 2.469 hộ gia đình.
-* 457 mã cửa hàng.
-* 68.509 mã sản phẩm.
-* Ngày giao dịch từ 01/01/2017 đến 31/12/2017 theo múi giờ America/New_York.
-* Tuần nguồn có giá trị từ 1 đến 53, khớp quy tắc `%W + 1`
-  khi tính trên ngày giao dịch theo múi giờ này.
-
-Một số timestamp khi hiển thị theo UTC thuộc ngày 01/01/2018,
-nhưng vẫn thuộc ngày 31/12/2017 tại America/New_York.
-Hệ thống sử dụng ngày theo America/New_York để phân tích bán hàng.
+Múi giờ này được dùng thống nhất để xác định ngày bán hàng và đối chiếu tuần nguồn. Một số thời điểm thuộc ngày 01/01/2018 theo UTC vẫn thuộc ngày 31/12/2017 tại New York. Tuần nguồn có giá trị từ 1 đến 53 và khớp với cách tính `%W + 1` trên ngày giao dịch tại múi giờ đã chọn.
 
 Nguồn tham khảo:
 
-* [dunnhumby Source Files](https://www.dunnhumby.com/source-files/)
-* [completejourney](https://bradleyboehmke.github.io/completejourney/)
-* [User Guide](https://bradleyboehmke.github.io/completejourney/articles/completejourney.html)
-* [Thư mục dữ liệu](https://github.com/bradleyboehmke/completejourney/tree/master/data)
+- [dunnhumby Source Files](https://www.dunnhumby.com/source-files/)
+- [completejourney](https://bradleyboehmke.github.io/completejourney/)
+- [Hướng dẫn sử dụng completejourney](https://bradleyboehmke.github.io/completejourney/articles/completejourney.html)
+- [Thư mục dữ liệu của completejourney](https://github.com/bradleyboehmke/completejourney/tree/master/data)
 
-## 4. Phạm vi
+## 4. Kiến trúc hệ thống
 
-### Trong phạm vi
+Dữ liệu đi qua các lớp Raw, Staging, Data Warehouse và Data Mart trước khi được sử dụng trong Power BI. PostgreSQL lưu các lớp dữ liệu và nhật ký xử lý; Python thực hiện đọc tệp, kiểm tra và nạp dữ liệu, còn Airflow quản lý thứ tự chạy các tác vụ.
 
-* Khảo sát nguồn và xây dựng Data Dictionary.
-* Kiểm tra chất lượng, ánh xạ khóa và đối soát dữ liệu.
-* Xác định các sản phẩm thuộc FMCG.
-* Thiết kế Staging, Data Warehouse, Data Mart và audit.
-* Phân tích bán hàng theo thời gian, sản phẩm và mã cửa hàng.
-* Phân tích giá trị bán bình quân trên đơn vị và từng khoản giảm giá.
-* So sánh bán hàng theo thông tin trưng bày, quảng cáo.
-* Thống kê chiến dịch và sử dụng coupon.
-* Xây dựng dashboard và đánh giá pipeline.
-
-### Ngoài phạm vi
-
-* Dự báo và Machine Learning.
-* Khai phá giỏ hàng và RFM.
-* Phân tích khách hàng cá nhân.
-* Tính lợi nhuận hoặc ROI khi thiếu chi phí.
-* Khẳng định tác động nhân quả của khuyến mãi.
-* Phân tích địa lý cửa hàng khi chưa có dữ liệu bổ sung.
-* Khái quát kết quả cho toàn bộ thị trường FMCG hoặc Việt Nam.
-
-Bán hàng và giá được phân tích trong phạm vi FMCG đã chọn. Chỉ số chiến dịch–coupon hiện dùng toàn bộ nguồn liên quan và phải ghi rõ phạm vi, vì bản ghi sử dụng coupon không xác định sản phẩm thực tế đã mua.
-
-## 5. Kiến trúc hệ thống
-
-Các tệp RDA/RDS được đọc bằng Python và nạp vào PostgreSQL Staging. ETL thực hiện kiểm tra, chuẩn hóa, xác định phạm vi và ánh xạ khóa trước khi nạp Data Warehouse.
-
-Đã triển khai luồng Raw → Staging → Data Warehouse;
-schema `audit` lưu trạng thái và kết quả kiểm tra.
-
-Apache Airflow, Data Mart và Power BI là các thành phần sẽ triển khai
-ở giai đoạn tiếp theo. Schema `mart` đã được tạo nhưng chưa có
-các bảng hoặc view phục vụ phân tích.
-
-| Schema    | Vai trò                               |
-| --------- | ------------------------------------- |
-| `staging` | Dữ liệu gần nguồn và metadata lần nạp |
-| `dw`      | Fact, Dimension và bảng liên kết      |
-| `mart`    | Dữ liệu phục vụ các nhóm KPI          |
-| `audit`   | Nhật ký, lỗi và kết quả đối soát      |
-
-
-## 6. Mô hình kho dữ liệu
-
-Mô hình gồm **3 bảng Fact, 7 bảng Dimension và 2 bảng Bridge**.
-Các Fact dùng chung Dimension để phục vụ phân tích ở những mức chi tiết khác nhau.
-
-### 6.1. Các bảng Fact
-
-| Bảng | Một dòng biểu diễn |
+| Thành phần | Vai trò |
 |---|---|
-| `fact_sales` | Một sản phẩm trong một giỏ hàng |
-| `fact_promotion_weekly` | Thông tin trưng bày và quảng cáo của một sản phẩm tại một cửa hàng trong một tuần |
-| `fact_coupon_redemption` | Một bản ghi sử dụng coupon theo hộ gia đình–coupon–chiến dịch–ngày |
+| Raw | Lưu các tệp RDA/RDS nguồn |
+| `staging` | Lưu dữ liệu tiếp nhận từ nguồn và thông tin truy vết lần nạp |
+| `dw` | Lưu các bảng Dimension, Bridge và Fact |
+| `mart` | Cung cấp các view phục vụ phân tích |
+| `audit` | Lưu lịch sử nạp, trạng thái xử lý và kết quả kiểm tra |
+| Apache Airflow | Điều phối tác vụ từ nạp Staging đến xây dựng Data Mart |
+| Power BI | Kết nối dữ liệu và trình bày báo cáo |
 
-`fact_sales` và `fact_promotion_weekly` chỉ chứa sản phẩm thuộc IN_SCOPE
-theo phiên bản phân loại FMCG đã chọn.
+Staging giữ đầy đủ các dòng nguồn, chưa lọc sản phẩm FMCG hoặc loại trùng theo quy tắc nghiệp vụ. Khi nạp, chương trình chuyển dữ liệu sang kiểu phù hợp với PostgreSQL và bổ sung thông tin như mã batch, tên tệp và số thứ tự dòng nguồn.
 
-`fact_coupon_redemption` giữ toàn bộ bản ghi sử dụng coupon nguồn.
-Không tự xác định sản phẩm được mua từ danh sách sản phẩm đủ điều kiện dùng coupon.
+Việc xác định phạm vi, tổng hợp và ánh xạ khóa được thực hiện ở các bước nạp kho dữ liệu. Power BI đọc các view trong schema `mart` và các bảng Dimension cần thiết.
 
-### 6.2. Các bảng Dimension
+## 5. Mô hình kho dữ liệu
+
+Kho dữ liệu gồm 3 bảng Fact, 7 bảng Dimension và 2 bảng Bridge. Các Fact dùng chung Dimension để đối chiếu dữ liệu bán hàng, khuyến mãi và coupon.
+
+### 5.1. Các bảng Fact
+
+| Bảng | Mức chi tiết |
+|---|---|
+| `fact_sales` | Một dòng giao dịch sản phẩm được giữ lại trong phạm vi FMCG |
+| `fact_promotion_weekly` | Một sản phẩm tại một cửa hàng trong một tuần |
+| `fact_coupon_redemption` | Một bản ghi sử dụng coupon theo hộ gia đình, coupon, chiến dịch và ngày |
+
+`fact_sales` và `fact_promotion_weekly` chỉ chứa sản phẩm thuộc nhóm `IN_SCOPE`. Bảng `fact_coupon_redemption` giữ toàn bộ bản ghi sử dụng coupon nguồn; danh sách sản phẩm đủ điều kiện áp dụng coupon không được dùng để suy ra sản phẩm thực tế đã mua.
+
+### 5.2. Các bảng Dimension
 
 | Bảng | Nội dung |
 |---|---|
@@ -139,266 +98,259 @@ Không tự xác định sản phẩm được mua từ danh sách sản phẩm 
 | `dim_date` | Ngày và các thuộc tính lịch |
 | `dim_week` | Tuần nguồn và khoảng ngày tương ứng |
 | `dim_campaign` | Chiến dịch, loại chiến dịch và thời gian diễn ra |
-| `dim_coupon` | Coupon được định danh bằng cặp campaign_id–coupon_upc |
+| `dim_coupon` | Coupon được định danh theo cặp `campaign_id` và `coupon_upc` |
 
-### 6.3. Các bảng Bridge
+### 5.3. Các bảng Bridge
 
 | Bảng | Quan hệ |
 |---|---|
-| `bridge_campaign_household` | Chiến dịch–hộ gia đình nhận chiến dịch |
-| `bridge_coupon_product` | Coupon–sản phẩm đủ điều kiện áp dụng |
+| `bridge_campaign_household` | Chiến dịch và hộ gia đình nhận chiến dịch |
+| `bridge_coupon_product` | Coupon và sản phẩm đủ điều kiện áp dụng |
 
-Chiến dịch của coupon được xác định qua `dim_coupon.campaign_key`.
+Chiến dịch của coupon được xác định qua `dim_coupon.campaign_key`. Khi sử dụng các bảng Bridge, cần kiểm tra mức chi tiết của phép nối để tránh nhân bản số dòng và cộng lặp doanh số.
 
-Không nối trực tiếp bảng Bridge vào Fact rồi cộng số đo nếu phép nối
-làm nhân bản dữ liệu.
+## 6. Data Mart và Power BI
 
-Thiết kế chi tiết được trình bày tại `docs/architecture/dimensional_model.md`.
-## 7. Data Mart và dashboard
+Ba view đã được xây dựng và đối soát:
 
-Các Data Mart dưới đây thuộc thiết kế dự kiến, chưa được triển khai.
-
-| Data Mart                 | Nội dung                                           |
-| ------------------------- | -------------------------------------------------- |
-| `mart_sales_overview`     | Giá trị bán, giỏ hàng, hộ mua và đóng góp doanh số |
-| `mart_price_analysis`     | Giá trị bán trên đơn vị và các khoản giảm giá      |
-| `mart_promotion_analysis` | Mức bao phủ và so sánh trưng bày/quảng cáo         |
-| `mart_campaign_coupon`    | Hộ nhận chiến dịch và sử dụng coupon               |
-
-Dashboard Power BI sẽ được xây dựng sau khi hoàn thiện Data Mart.
-
-## 8. Công nghệ sử dụng và kế hoạch triển khai
-
-| Công nghệ        | Vai trò                                  |
-| ---------------- | ---------------------------------------- |
-| Python, pandas   | Đọc, khảo sát và biến đổi dữ liệu        |
-| pyreadr          | Đọc các tệp RDA/RDS                      |
-| PostgreSQL       | Staging, kho dữ liệu, Data Mart và audit |
-| Apache Airflow   | Điều phối ETL                            |
-| Docker Compose   | Quản lý các dịch vụ cục bộ               |
-| Power BI Desktop | Xây dựng báo cáo và dashboard            |
-| Git, GitHub      | Quản lý phiên bản và tiến độ             |
-
-Môi trường Python sử dụng `.venv`. Các thư viện được khai báo trong
-`requirements.txt`; phiên bản môi trường đã cài được ghi trong
-`requirements-lock.txt`. PostgreSQL được triển khai bằng Docker Compose.
-Airflow và Power BI thuộc các giai đoạn tiếp theo.
-
-## 9. Cấu trúc thư mục
-
-| Đường dẫn                    | Nội dung                              |
-| ---------------------------- | ------------------------------------- |
-| `data/raw/complete_journey/` | Tám tệp nguồn nguyên bản              |
-| `data/raw/README.md`         | Hướng dẫn chuẩn bị dữ liệu            |
-| `data/landing/`              | Bản chuyển đổi trung gian nếu cần     |
-| `src/`                       | Mã nguồn xử lý dữ liệu                |
-| `sql/`                       | DDL, truy vấn và Data Mart            |
-| `airflow/`                   | DAG và cấu hình liên quan             |
-| `dashboard/`                 | Tệp Power BI và tài liệu dashboard    |
-
-## 10. Chất lượng dữ liệu và giới hạn
-
-Các vấn đề dưới đây đã được nhận diện. ETL đã áp dụng quy tắc
-loại trùng, tổng hợp, giữ giá trị thiếu hoặc gắn cờ phù hợp;
-các giới hạn của nguồn vẫn cần được xét khi phân tích.
-
-* Giao dịch có số lượng hoặc giá trị bán bằng 0.
-* Mã sản phẩm không khớp danh mục.
-* Coupon trùng dòng.
-* Nhiều dòng khuyến mãi trên cùng sản phẩm–cửa hàng–tuần.
-* Thiếu quy cách và một số thuộc tính sản phẩm.
-* Nhân khẩu học chỉ bao phủ một phần hộ.
-* Phạm vi cửa hàng của giao dịch và khuyến mãi khác nhau.
-* Công thức giá cần phân biệt giá trị nhà bán lẻ nhận và tiền khách trả.
-
-
-## 11. Trạng thái hiện tại
-
-Đã hoàn thành **Giai đoạn 4 – Xây dựng ETL và nạp kho dữ liệu**.
-Chuẩn bị chuyển sang Giai đoạn 5 – Điều phối bằng Apache Airflow.
-
-Các kết quả đã thực hiện:
-
-- Khảo sát tám bảng nguồn Complete Journey.
-- Phân loại FMCG theo quy tắc `1.3-cosmetics-and-exclusions`.
-- Xác minh ngày giao dịch theo `America/New_York` và tuần nguồn.
-- Hoàn thiện thiết kế, mapping và triển khai DDL trên PostgreSQL.
-- Thiết lập môi trường Python và PostgreSQL bằng Docker Compose.
-- Nạp đủ tám bảng Staging; đối soát số dòng và kiểm tra chạy lại.
-- Nạp đủ 7 Dimension, 2 Bridge và 3 Fact.
-- Đối soát DW: 89 kiểm tra PASS, không có kiểm tra thất bại.
-- Kiểm tra chạy lại không nhân bản và giữ nguyên khóa Dimension.
-- Kiểm thử rollback và thử lại sau lỗi chương trình giả lập.
-- Chốt `dw_load_id=2`, nguồn `etl_batch_id=1`, trạng thái `SUCCESS`.
-
-### Quy mô các bảng Fact
-
-| Bảng | Số dòng | Phạm vi |
+| View | Số dòng | Nội dung |
 |---|---:|---|
-| `fact_sales` | 1.271.042 | Sản phẩm IN_SCOPE |
-| `fact_promotion_weekly` | 17.485.242 | Sản phẩm IN_SCOPE, tổng hợp theo sản phẩm–cửa hàng–tuần |
-| `fact_coupon_redemption` | 2.102 | Toàn bộ nguồn sử dụng coupon |
+| `mart.v_sales_daily` | 1.249.442 | Bán hàng theo ngày |
+| `mart.v_sales_promotion_weekly` | 1.160.824 | Bán hàng và điều kiện trưng bày, quảng cáo theo tuần |
+| `mart.v_campaign_coupon_summary` | 27 | Tổng hợp chiến dịch và sử dụng coupon |
 
-Tổng `sales_value` trong Fact Sales là 3.419.948,46 USD.
+Tổng giá trị bán trong Sales Mart là **3.419.948,46 USD**, khớp với Fact Sales. Số dòng trên được ghi nhận với bộ dữ liệu và phiên bản phân loại hiện tại.
 
-Có 971.514 dòng bán hàng không khớp bản ghi khuyến mãi theo
-sản phẩm–cửa hàng–tuần. Các dòng này phải được giữ ở nhóm
-“Không có thông tin khuyến mãi khớp”, không tự coi là không khuyến mãi.
+Power BI đã kết nối với PostgreSQL và thiết lập quan hệ giữa các bảng phục vụ phân tích. Các nội dung đã thực hiện gồm:
 
-Kiểm thử phục hồi hiện bao gồm lỗi chương trình giả lập trước commit,
-rollback và thử lại; chưa kiểm thử tắt Docker đột ngột hoặc mất điện.
+- KPI doanh số, sản lượng và giá trị bán trên đơn vị.
+- Doanh số theo ngày, ngành hàng, loại sản phẩm và cửa hàng.
+- Các khoản giảm giá nhà bán lẻ, coupon và hỗ trợ thêm theo coupon.
+- Bộ lọc thời gian và ngành hàng.
+- Bảng so sánh năm điều kiện khuyến mãi theo doanh số, số nhóm sản phẩm–cửa hàng–tuần và doanh số bình quân mỗi nhóm.
 
-Chưa triển khai:
 
-- DAG Airflow điều phối pipeline.
-- Data Mart và dashboard Power BI.
-- Đánh giá, báo cáo và trình bày cuối kỳ.
+## 7. Công nghệ sử dụng
 
-Nhóm REVIEW tiếp tục nằm ngoài KPI FMCG.
-Các công thức giá trước giảm, tiền khách thực trả và tỷ lệ giảm giá
-kết hợp chưa xác minh tiếp tục nằm ngoài KPI chính thức.
+| Công nghệ | Vai trò |
+|---|---|
+| Python, pandas | Đọc, khảo sát và xử lý dữ liệu |
+| pyreadr | Đọc tệp RDA/RDS |
+| PostgreSQL | Lưu Staging, kho dữ liệu, Data Mart và audit |
+| Apache Airflow | Điều phối và theo dõi ETL |
+| Docker Compose | Khởi chạy các dịch vụ cục bộ |
+| Power BI Desktop | Xây dựng báo cáo và dashboard |
+| Git, GitHub | Quản lý phiên bản mã nguồn |
 
-## 12. Sử dụng và kiểm thử
+## 8. Cấu trúc thư mục
 
-Các lệnh `bat` chạy trong Windows CMD tại thư mục gốc project.
-Các lệnh `sql` chạy trong psql.
+| Đường dẫn | Nội dung |
+|---|---|
+| `data/raw/complete_journey/` | Tám tệp dữ liệu nguồn |
+| `data/raw/README.md` | Hướng dẫn chuẩn bị dữ liệu nguồn |
+| `data/landing/fmcg_classification_v1_3/` | Kết quả và thông tin xác minh phân loại FMCG |
+| `src/common/` | Cấu hình và kết nối cơ sở dữ liệu dùng chung |
+| `src/exploration/` | Khảo sát dữ liệu nguồn |
+| `src/classification/` | Phân loại sản phẩm FMCG |
+| `src/staging/` | Đọc tệp và nạp dữ liệu vào Staging |
+| `src/quality/` | Kiểm tra đầu vào và đối soát kho dữ liệu |
+| `src/warehouse/` | Nạp Dimension, Bridge và Fact |
+| `src/pipeline/` | Quản lý trạng thái lần chạy kho dữ liệu |
+| `src/marts/` | Xây dựng và đối soát Data Mart |
+| `sql/ddl/` | Tạo schema và bảng |
+| `sql/load/` | SQL phục vụ nạp dữ liệu |
+| `sql/mart/` | SQL tạo các view phân tích |
+| `airflow/dags/` | Các DAG Airflow |
+| `tests/` | Kiểm thử chạy lại và phục hồi |
+| `dashboard/` | Tệp Power BI và nội dung liên quan |
 
-Hướng dẫn áp dụng cho hệ thống đã có Staging và DW,
-không phải quy trình dựng database từ đầu.
+## 9. Quy tắc xử lý và giới hạn dữ liệu
 
-### 12.1. Chuẩn bị môi trường
+Sản phẩm được phân loại theo phiên bản `1.3-cosmetics-and-exclusions`, gồm ba nhóm `IN_SCOPE`, `OUT_OF_SCOPE` và `REVIEW`. Chỉ nhóm `IN_SCOPE` được đưa vào các Fact bán hàng và khuyến mãi FMCG; nhóm `REVIEW` chưa được đưa vào KPI chính thức.
 
-Chỉ thực hiện khi chưa có `.venv`:
+Một số đặc điểm của dữ liệu cần lưu ý:
 
-```bat
+- Giao dịch có thể có số lượng hoặc giá trị bán bằng 0. Phép tính giá trị bán trên đơn vị chỉ sử dụng dòng có `quantity > 0`.
+- Một số mã sản phẩm giao dịch không có trong danh mục sản phẩm nguồn.
+- Bảng coupon có dòng lặp và bảng khuyến mãi có nhiều dòng trên cùng sản phẩm–cửa hàng–tuần.
+- Thông tin quy cách và thuộc tính sản phẩm có thể bị thiếu.
+- Dữ liệu nhân khẩu học chỉ có cho một phần hộ gia đình.
+- Danh sách cửa hàng trong giao dịch và khuyến mãi không hoàn toàn trùng nhau.
+
+Có 971.514 dòng trong Fact Sales không tìm thấy thông tin khuyến mãi khớp theo sản phẩm–cửa hàng–tuần. Các dòng này được giữ trong nhóm “Không có thông tin khuyến mãi khớp”, tránh gộp chung với trường hợp đã xác định không trưng bày và không quảng cáo.
+
+Các khoản giảm giá được phân tích riêng theo từng trường. Những công thức kết hợp để suy ra giá trước giảm hoặc tiền khách thực trả chưa được xác minh vẫn nằm ngoài KPI chính thức.
+
+Kết quả phân tích phản ánh bộ dữ liệu và phạm vi sản phẩm đã chọn, không đại diện cho toàn bộ thị trường FMCG hoặc thị trường Việt Nam.
+
+## 10. Kết quả triển khai
+
+Hệ thống đã nạp đủ tám bảng Staging, 7 Dimension, 2 Bridge và 3 Fact. Các bước kiểm tra, đối soát và ghi nhận lịch sử xử lý đã được tích hợp vào pipeline.
+
+| Bảng Fact | Số dòng | Phạm vi |
+|---|---:|---|
+| `fact_sales` | 1.271.042 | Sản phẩm `IN_SCOPE` |
+| `fact_promotion_weekly` | 17.485.242 | Sản phẩm `IN_SCOPE`, tổng hợp theo sản phẩm–cửa hàng–tuần |
+| `fact_coupon_redemption` | 2.102 | Toàn bộ bản ghi sử dụng coupon nguồn |
+
+Tổng `sales_value` trong Fact Sales là **3.419.948,46 USD**. Lần đối soát kho dữ liệu đã ghi nhận 89 kiểm tra đạt và không có kiểm tra thất bại.
+
+Hai DAG `fmcg_check_environment` và `fmcg_dw_pipeline` đã chạy thành công. Pipeline hiện có 15 tác vụ, bắt đầu từ `load_staging` và kết thúc ở `build_marts`.
+
+Lần chạy ngày 30/11/2026 sau khi tổ chức lại mã nguồn đã hoàn tất với trạng thái `Success`. Lần này sử dụng lại dữ liệu đã nạp thành công, vì vậy thời gian chạy không được dùng để đánh giá tốc độ nạp mới toàn bộ dữ liệu.
+
+Kiểm thử phục hồi hiện bao gồm chạy lại, lỗi chương trình giả lập trước commit, rollback và thử lại sau lỗi. Dự án chưa kiểm thử tình huống mất điện hoặc tắt Docker đột ngột.
+
+## 11. Khởi động hệ thống
+
+Các lệnh dưới đây chạy tại thư mục gốc dự án trên Windows. Hướng dẫn áp dụng cho môi trường đã được cấu hình và có cấu trúc cơ sở dữ liệu.
+
+### 11.1. Chuẩn bị dữ liệu và cấu hình
+
+Chuẩn bị các thành phần sau:
+
+- File `.env` theo mẫu `.env.example`.
+- Tám tệp nguồn trong `data/raw/complete_journey/`.
+- Hai file `product_scope.csv` và `validation.json` trong `data/landing/fmcg_classification_v1_3/`.
+
+Không đưa `.env`, mật khẩu hoặc dữ liệu nguồn lên GitHub.
+
+Nếu cần chạy Python trực tiếp trên Windows, tạo môi trường bằng CMD:
+
+```cmd
 python -m venv .venv
 .venv\Scripts\activate.bat
 python -m pip install --index-url https://pypi.org/simple -r requirements-lock.txt
 python -m pip check
 ```
 
-Chuẩn bị `.env` theo `.env.example`, tám tệp nguồn trong
-`data/raw/complete_journey/` và kết quả phân loại v1.3 gồm
-`product_scope.csv`, `validation.json` trong
-`data/landing/fmcg_classification_v1_3/`.
+### 11.2. Khởi động Docker và Airflow
 
-Không đưa `.env`, mật khẩu hoặc dữ liệu nguồn lên GitHub.
+Mở Docker Desktop rồi chạy:
 
-### 12.2. Khởi động
-
-Mở Docker Desktop, sau đó chạy:
-
-```bat
-.venv\Scripts\activate.bat
-docker compose up -d postgres
-docker compose ps
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d
 ```
 
-### 12.3. Chạy lại ETL
+Kiểm tra các dịch vụ:
 
-Dùng lại batch nguồn `1` đã SUCCESS:
-
-```bat
-python src/dw_run.py start --batch-id 1 --force-rerun
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml ps
 ```
 
-Lấy `dw_load_id` trả về và thay số `id` trong tất cả lệnh dưới
-bằng ID thực tế. Nếu có lần RUNNING cùng đầu vào, chương trình
-dùng lại lần đó.
+Kiểm tra lỗi import DAG:
 
-Chạy từng lệnh; dừng nếu một bước báo lỗi.
-
-```bat
-python src/check_dw_quality.py --dw-load-id `id`
-
-python src/load_dim_date_week.py --dw-load-id `id`
-python src/load_dim_product.py --dw-load-id `id`
-python src/load_dim_household_store.py --dw-load-id `id`
-python src/load_dim_campaign_coupon.py --dw-load-id `id`
-python src/load_bridges.py --dw-load-id `id`
-
-python src/load_fact_sales.py --dw-load-id `id`
-python src/load_fact_promotion_weekly.py --dw-load-id `id`
-python src/load_fact_coupon_redemption.py --dw-load-id `id`
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec airflow airflow dags list-import-errors
 ```
 
-Batch `1` là batch của môi trường hiện tại; môi trường khác
-phải dùng batch hợp lệ tương ứng.
+Nếu kết quả là `No data found`, Airflow chưa ghi nhận lỗi import DAG tại thời điểm kiểm tra.
 
-### 12.4. Đối soát và chốt lần chạy
+Mở giao diện Airflow:
 
-```bat
-python src/verify_dw.py --dw-load-id `id`
-python src/test_dw_recovery.py --dw-load-id `id`
-python src/dw_run.py finish --dw-load-id `id`
-python src/dw_run.py status --dw-load-id `id`
+```text
+http://localhost:8080
 ```
 
-Kết quả kỳ vọng:
+### 11.3. Chạy pipeline trên Airflow
 
-- Dữ liệu không đổi: các loader Python báo INSERT=0,
-  đối chiếu hai chiều có 0 khác biệt.
-- Verify: 89 kiểm tra, 0 lỗi.
-- Recovery: PASS.
-- Trạng thái cuối: SUCCESS.
+Trong giao diện Airflow, mở DAG `fmcg_dw_pipeline` và chọn **Trigger**. Với lần chạy thông thường, giữ `force_rerun = false`.
 
-Recovery kiểm thử chạy lại và rollback transaction; cơ chế finish
-hiện yêu cầu kết quả này đạt PASS. Chưa kiểm thử mất điện hoặc
-tắt Docker đột ngột.
+Tác vụ `load_staging` kiểm tra bộ tệp nguồn và trả về mã batch cho `initialize_dw`. Các bước sau sử dụng mã lần chạy kho dữ liệu để kiểm tra, nạp bảng, đối soát và xây dựng Data Mart.
 
-Nếu chạy loader sau verify, phải verify lại trước finish.
-Không đổi lần SUCCESS về RUNNING hoặc xóa DW để chạy lại.
+Nếu bộ tệp nguồn đã được nạp thành công, bước Staging sử dụng lại batch tương ứng. Nếu đầu vào kho dữ liệu cũng đã có lần xử lý thành công, pipeline có thể sử dụng lại kết quả và bỏ qua các bước nạp đã hoàn tất.
 
-### 12.5. Xem dữ liệu và Audit
+Tham số `force_rerun` dùng khi cần tạo lần xử lý kho dữ liệu mới với cùng đầu vào. Tham số này không có nghĩa là luôn nạp lại toàn bộ Staging.
 
-Mở psql từ CMD:
+Theo dõi trạng thái từng tác vụ và mở tab **Logs** khi cần xem chi tiết. Trạng thái `Success` của toàn DAG cho biết các tác vụ đã hoàn tất theo logic hiện tại, nhưng cần đọc log để phân biệt bước thực sự nạp dữ liệu với bước sử dụng lại kết quả.
 
-```bat
-docker compose exec postgres psql -X -U fmcg_admin -d fmcg_dw
+### 11.4. Kiểm tra module sau khi sửa mã nguồn
+
+Ví dụ kiểm tra module quản lý lần chạy và module Data Mart:
+
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec -T -w /opt/fmcg airflow /opt/airflow/etl-venv/bin/python -m src.pipeline.dw_run --help
 ```
 
-Xem bảng, cấu trúc và dữ liệu trong psql:
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec -T -w /opt/fmcg airflow /opt/airflow/etl-venv/bin/python -m src.marts.build_marts --help
+```
+
+Các lệnh `--help` kiểm tra việc import và giao diện dòng lệnh, không thay thế cho kiểm thử nạp dữ liệu.
+
+## 12. Xem dữ liệu và nhật ký xử lý
+
+Có thể dùng DBeaver để xem các schema `staging`, `dw`, `mart` và `audit`, hoặc mở psql bằng lệnh:
+
+```cmd
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec postgres psql -X -U fmcg_admin -d fmcg_dw
+```
+
+Các lệnh và truy vấn dưới đây chạy trong psql.
+
+### 12.1. Xem bảng và view
 
 ```sql
 \pset pager off
+
 \dt staging.*
 \dt dw.*
 \dt audit.*
-
-\d dw.fact_sales
+\dv mart.*
 
 SELECT * FROM dw.fact_sales LIMIT 5;
 SELECT * FROM dw.dim_product LIMIT 5;
 ```
 
-Xem lịch sử các lần nạp:
+### 12.2. Xem lịch sử nạp kho dữ liệu
 
 ```sql
-SELECT dw_load_id, source_batch_id, status,
-       started_at, finished_at, error_message
+SELECT
+    dw_load_id,
+    source_batch_id,
+    status,
+    started_at,
+    finished_at,
+    error_message
 FROM audit.dw_load
 ORDER BY dw_load_id DESC;
 ```
 
-Xem kết quả kiểm tra và đối soát của ID cần kiểm tra
-(ví dụ ID `3`):
+Mã `dw_load_id` phụ thuộc vào từng môi trường và lần chạy. Khi đối soát, cần chọn đúng ID từ lịch sử thay vì dùng cố định một giá trị.
+
+### 12.3. Xem kết quả kiểm tra
+
+Ví dụ với `dw_load_id = 9`; thay bằng ID cần kiểm tra trong môi trường đang sử dụng:
 
 ```sql
-SELECT rule_code, severity, status, affected_rows, checked_at
+SELECT
+    rule_code,
+    severity,
+    status,
+    affected_rows,
+    checked_at
 FROM audit.data_quality_result
-WHERE dw_load_id = 3
+WHERE dw_load_id = 9
 ORDER BY checked_at, dq_result_id;
+```
 
-SELECT metric_name, source_value, target_value, status, checked_at
+```sql
+SELECT
+    metric_name,
+    source_value,
+    target_value,
+    status,
+    checked_at
 FROM audit.reconciliation_result
-WHERE dw_load_id = 3
+WHERE dw_load_id = 9
 ORDER BY checked_at, metric_name;
 ```
 
-Truy vấn hiển thị lịch sử; dùng `checked_at` để phân biệt các lần
-kiểm tra.
+Các bảng lưu lịch sử kiểm tra. Có thể dùng `checked_at` để phân biệt kết quả giữa các lần thực hiện.
 
-Xem nhật ký nạp nguồn:
+### 12.4. Xem nhật ký nạp nguồn
+
+Ví dụ với batch nguồn `1`:
 
 ```sql
 SELECT *
@@ -412,69 +364,22 @@ Thoát psql:
 \q
 ```
 
-### 12.6. Khi gặp lỗi
+## 13. Khi pipeline gặp lỗi
 
-Dừng và kiểm tra trạng thái:
+Mở tác vụ đầu tiên báo lỗi và đọc phần cuối log để xác định nguyên nhân. Tác vụ phía sau có trạng thái lỗi do upstream chưa chắc là nơi phát sinh lỗi ban đầu.
 
-```bat
-python src/dw_run.py status --dw-load-id 3
-```
+Sau khi sửa, kiểm tra trạng thái trong `audit.dw_load` trước khi chạy lại:
 
-- RUNNING: sửa nguyên nhân rồi chạy lại bước lỗi.
-- FAILED: sửa nguyên nhân, tạo lần mới và dùng ID mới.
-- SUCCESS: lần đã đóng; muốn chạy lại phải tạo lần mới.
+| Trạng thái | Cách xử lý |
+|---|---|
+| `RUNNING` | Kiểm tra bước lỗi và chạy lại theo cơ chế tiếp tục của pipeline |
+| `FAILED` | Sửa nguyên nhân rồi khởi tạo lại qua pipeline để nhận mã lần chạy phù hợp |
+| `SUCCESS` | Giữ nguyên lần đã hoàn tất; khi cần xử lý lại, tạo lần mới bằng cơ chế được hỗ trợ |
 
-Giữ nguyên dữ liệu đã commit và lịch sử các lần chạy.
+Không sửa trực tiếp trạng thái `SUCCESS` thành `RUNNING` hoặc xoá dữ liệu kho để ép chạy lại. Dữ liệu đã commit và lịch sử xử lý cần được giữ để đối chiếu nguyên nhân và kết quả giữa các lần chạy.
 
-## Tiến độ hiện tại — 10/11/2026
+## 14. Công việc còn lại
 
-### 1. Kho dữ liệu và ETL
-
-- Đã triển khai PostgreSQL bằng Docker Compose.
-- Đã nạp dữ liệu nguồn vào Staging và thực hiện 57 kiểm tra chất lượng đầu vào.
-- Đã triển khai quy tắc phân loại sản phẩm: IN_SCOPE, OUT_OF_SCOPE và REVIEW.
-- Đã xây dựng và nạp các bảng dimension, bridge và fact.
-- Đã bổ sung nhật ký xử lý, đối soát dữ liệu và kiểm thử khả năng phục hồi.
-
-### 2. Data Mart
-
-Đã xây dựng và đối soát thành công ba view:
-
-| Data Mart | Số dòng |
-|---|---:|
-| mart.v_sales_daily | 1.249.442 |
-| mart.v_sales_promotion_weekly | 1.160.824 |
-| mart.v_campaign_coupon_summary | 27 |
-
-Tổng doanh số FMCG trong Sales Mart là **3.419.948,46**, khớp với dữ liệu Fact Sales.
-
-### 3. Điều phối bằng Apache Airflow
-
-- Đã triển khai Airflow bằng Docker Compose.
-- DAG `fmcg_check_environment` đã chạy thành công.
-- DAG `fmcg_dw_pipeline` đã chạy thành công với `dw_load_id=9`.
-- Pipeline gồm các bước kiểm tra dữ liệu, nạp dimension, bridge, fact, kiểm tra kho dữ liệu, kiểm thử phục hồi và xây dựng Data Mart.
-- Lần chạy thành công được ghi nhận mất khoảng 24 phút 46 giây.
-
-### 4. Dashboard Power BI
-
-Đã kết nối Power BI với PostgreSQL và thiết lập quan hệ giữa các bảng phục vụ phân tích.
-
-Các nội dung đã thực hiện:
-
-- KPI tổng doanh số, tổng sản lượng và giá trị bán trên đơn vị.
-- Biểu đồ doanh số theo ngày và ngành hàng.
-- Bộ lọc ngày và ngành hàng.
-- Biểu đồ Top 10 loại sản phẩm và Top 10 cửa hàng theo doanh số.
-- Ba KPI riêng cho giảm giá nhà bán lẻ, giảm giá coupon và hỗ trợ thêm theo coupon.
-- Biểu đồ các khoản giảm giá theo ngành hàng.
-- Nạp Mart phân tích trưng bày, quảng cáo và liên kết với chiều sản phẩm, cửa hàng, tuần.
-- Tạo bảng so sánh 5 điều kiện khuyến mãi theo doanh số, số nhóm sản phẩm–cửa hàng–tuần và doanh số bình quân mỗi nhóm.
-
-**Điểm đang dừng:** Trang “Trưng bày và quảng cáo” đã có bảng so sánh; chưa hoàn thiện hai biểu đồ và bố cục trang.
-## Khởi động
-
-Mở Docker Desktop, sau đó chạy tại thư mục dự án:
-
-```cmd
-docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d
+- Rà soát tính thống nhất giữa mã nguồn, số liệu và nội dung báo cáo.
+- Cập nhật hình minh họa theo cấu trúc dự án và giao diện hiện tại.
+- Hoàn thiện báo cáo và chuẩn bị nội dung trình bày cuối kỳ.
