@@ -65,9 +65,7 @@ def check_inputs(conn, batch_id, scope_dir, raw_dir):
 
     file_rows = conn.execute(
         """
-        SELECT source_file_name, source_file_sha256,
-               source_row_count, loaded_row_count,
-               status, target_table
+        SELECT source_file_name, source_file_sha256, source_row_count, loaded_row_count, status, target_table
         FROM audit.etl_file_load
         WHERE etl_batch_id = %s
         """,
@@ -192,13 +190,9 @@ def check_inputs(conn, batch_id, scope_dir, raw_dir):
             COUNT(*) FILTER (WHERE sales_value IS NULL),
             COUNT(*) FILTER (
                 WHERE sales_value IS NOT NULL
-                  AND (
-                      sales_value::text IN ('NaN', 'Infinity', '-Infinity')
-                      OR ABS(
-                          sales_value * 100
-                          - ROUND(sales_value * 100)
-                      ) >= 0.000001
-                  )
+                AND (
+                sales_value::text IN ('NaN', 'Infinity', '-Infinity')
+                OR ABS( sales_value * 100 - ROUND(sales_value * 100)) >= 0.000001)
             )
         FROM staging.stg_transactions
         WHERE etl_batch_id = %s
@@ -299,7 +293,7 @@ def check_inputs(conn, batch_id, scope_dir, raw_dir):
             SELECT 1
             from staging.stg_products p
             WHERE p.etl_batch_id = %s
-              AND p.product_id = c.product_id
+            AND p.product_id = c.product_id
         )
         """,
         (batch_id,),
@@ -319,12 +313,11 @@ def check_inputs(conn, batch_id, scope_dir, raw_dir):
     )
     results = conn.execute(
         """
-        SELECT c.scope_status,
-               COUNT(*) AS transaction_rows,
-               SUM(ROUND(t.sales_value * 100)) / 100 AS sales_value
+        SELECT c.scope_status, COUNT(*) AS transaction_rows, 
+        SUM(ROUND(t.sales_value * 100)) / 100 AS sales_value
         from staging.stg_transactions t
         JOIN input_scope_check c
-          ON c.product_id = t.product_id
+        ON c.product_id = t.product_id
         WHERE t.etl_batch_id = %s
         GROUP BY c.scope_status
         ORDER BY c.scope_status

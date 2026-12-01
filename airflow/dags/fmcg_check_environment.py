@@ -74,11 +74,11 @@ with connect_db() as conn:
             SELECT table_name
             FROM information_schema.views
             WHERE table_schema = 'mart'
-              AND table_name IN (
-                  'v_sales_daily',
-                  'v_sales_promotion_weekly',
-                  'v_campaign_coupon_summary'
-              )
+            AND table_name IN (
+            'v_sales_daily',
+            'v_sales_promotion_weekly',
+            'v_campaign_coupon_summary'
+            )
             ORDER BY table_name
             """
         ).fetchall()

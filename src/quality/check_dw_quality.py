@@ -46,11 +46,6 @@ MONEY = [
 
 
 def check_rule(conn, results, table, code, severity, query, action):
-    """
-    query trả các dòng hoặc nhóm có vấn đề.
-    affected_rows = số dòng kết quả của query.
-    Với truy vấn GROUP BY, đây là số nhóm, không phải số dòng dư.
-    """
     statement = f"""
         WITH issues AS MATERIALIZED (
             {query}
@@ -98,10 +93,6 @@ def check_rule(conn, results, table, code, severity, query, action):
 
 
 def create_normalized_views(conn, batch_id):
-    """
-    View tạm chỉ tồn tại trong kết nối hiện tại.
-    Chuẩn hóa thuộc tính mô tả; không sửa mã định danh.
-    """
     for _, staging_table in FILES:
         name = staging_table.removeprefix("stg_")
 
@@ -110,7 +101,7 @@ def create_normalized_views(conn, batch_id):
             SELECT column_name
             FROM information_schema.columns
             WHERE table_schema = 'staging'
-              AND table_name = %s
+            AND table_name = %s
             ORDER BY ordinal_position
             """,
             (staging_table,),
@@ -163,7 +154,7 @@ def run_rules(conn, results):
             FROM q_{table}
             WHERE {condition}
             """,
-            "Chặn nạp; không tự tạo mã thay thế cho mã rỗng.",
+            "Dừng nạp khi thiếu mã, không gán mã khác để thay thế",
         )
 
     for table, key in [
@@ -187,7 +178,7 @@ def run_rules(conn, results):
             GROUP BY {key}
             HAVING COUNT(DISTINCT ROW({fields})) > 1
             """,
-            "Chặn nạp nếu một mã có thuộc tính chuẩn hóa mâu thuẫn.",
+            "Không nạp nếu cùng một mã có thông tin khác nhau sau khi chuẩn hóa.",
         )
 
         rule(
@@ -200,8 +191,8 @@ def run_rules(conn, results):
             GROUP BY {key}
             HAVING COUNT(*) > 1
             """,
-            "Chỉ gộp dòng giống nhau khi nạp Dimension; "
-            "xung đột thuộc tính phải được xử lý trước.",
+            "Chỉ gộp các dòng có thông tin giống nhau khi nạp Dimension; "
+            "nếu cùng một mã có thông tin khác nhau thì cần kiểm tra và xử lý trước."
         )
 
     duplicate_rules = [
@@ -236,7 +227,7 @@ def run_rules(conn, results):
             severity,
             f"""
             SELECT {fields}, COUNT(*) AS source_rows,
-                   COUNT(*) - 1 AS excess_rows
+            COUNT(*) - 1 AS excess_rows
             FROM q_{table}
             GROUP BY {fields}
             HAVING COUNT(*) > 1
@@ -285,10 +276,8 @@ def run_rules(conn, results):
             SELECT staging_row_id, basket_id, product_id, {column}
             FROM q_transactions
             WHERE {column}::TEXT
-                      NOT IN ('NaN', 'Infinity', '-Infinity')
-              AND ABS(
-                  {column} * 100 - ROUND({column} * 100)
-              ) >= 0.000001
+            NOT IN ('NaN', 'Infinity', '-Infinity')
+            AND ABS( {column} * 100 - ROUND({column} * 100)) >= 0.000001
             """,
             "Chặn nếu sai lệch tới cent vượt ngưỡng; không tự sửa.",
         )
@@ -299,14 +288,12 @@ def run_rules(conn, results):
             "INFO",
             f"""
             SELECT staging_row_id, {column},
-                   ROUND({column}, 2) AS normalized_value
+            ROUND({column}, 2) AS normalized_value
             FROM q_transactions
             WHERE {column}::TEXT
-                      NOT IN ('NaN', 'Infinity', '-Infinity')
-              AND {column} <> ROUND({column}, 2)
-              AND ABS(
-                  {column} * 100 - ROUND({column} * 100)
-              ) < 0.000001
+            NOT IN ('NaN', 'Infinity', '-Infinity')
+            AND {column} <> ROUND({column}, 2)
+            AND ABS({column} * 100 - ROUND({column} * 100)) < 0.000001
             """,
             "Cho phép chuẩn hóa về cent ở lớp DW; giữ nguyên Staging.",
         )
@@ -326,8 +313,7 @@ def run_rules(conn, results):
     conn.execute(
         f"""
         CREATE TEMP VIEW q_sales_normalized AS
-        SELECT staging_row_id, basket_id, product_id, quantity,
-               {", ".join(expressions)}
+        SELECT staging_row_id, basket_id, product_id, quantity, {", ".join(expressions)}
         FROM q_transactions
         """
     )
@@ -356,7 +342,7 @@ def run_rules(conn, results):
             FROM q_sales_normalized t
             JOIN input_scope_check s USING (product_id)
             WHERE s.scope_status = 'IN_SCOPE'
-              AND ({condition})
+            AND ({condition})
             """,
             "Giữ bản ghi; gắn cờ hoặc áp dụng điều kiện KPI. "
             "Phạm vi kiểm tra: IN_SCOPE.",
@@ -368,20 +354,20 @@ def run_rules(conn, results):
         SELECT t.staging_row_id, t.week, t.transaction_timestamp
         FROM q_transactions t
         LEFT JOIN dw.dim_week w
-          ON w.source_calendar_id = 'CJ_2017'
-         AND w.source_week = t.week
+        ON w.source_calendar_id = 'CJ_2017'
+        AND w.source_week = t.week
         LEFT JOIN dw.dim_date d
-          ON d.full_date = (
-              t.transaction_timestamp
-              AT TIME ZONE 'America/New_York'
-          )::DATE
+        ON d.full_date = (
+        t.transaction_timestamp
+        AT TIME ZONE 'America/New_York'
+        )::DATE
         WHERE t.transaction_timestamp IS NULL
-           OR NOT isfinite(t.transaction_timestamp)
-           OR w.week_key IS NULL
-           OR d.date_key IS NULL
-           OR (t.transaction_timestamp
-               AT TIME ZONE 'America/New_York')::DATE
-              NOT BETWEEN w.coverage_start_date AND w.coverage_end_date
+        OR NOT isfinite(t.transaction_timestamp)
+        OR w.week_key IS NULL
+        OR d.date_key IS NULL
+        OR (t.transaction_timestamp
+        AT TIME ZONE 'America/New_York')::DATE
+        NOT BETWEEN w.coverage_start_date AND w.coverage_end_date
         """,
         "Chặn nếu không ánh xạ được ngày/tuần nguồn.",
     )
@@ -392,8 +378,8 @@ def run_rules(conn, results):
         SELECT p.staging_row_id, p.week
         FROM q_promotions p
         LEFT JOIN dw.dim_week w
-          ON w.source_calendar_id = 'CJ_2017'
-         AND w.source_week = p.week
+        ON w.source_calendar_id = 'CJ_2017'
+        AND w.source_week = p.week
         WHERE w.week_key IS NULL
         """,
         "Chặn nếu tuần khuyến mãi không có trong CJ_2017.",
@@ -405,17 +391,17 @@ def run_rules(conn, results):
         SELECT staging_row_id, campaign_id
         FROM q_campaign_descriptions
         WHERE campaign_type IS NULL
-           OR start_date IS NULL OR end_date IS NULL
-           OR NOT isfinite(start_date) OR NOT isfinite(end_date)
-           OR start_date > end_date
-           OR NOT EXISTS (
-               SELECT 1 FROM dw.dim_date d
-               WHERE d.full_date = start_date
-           )
-           OR NOT EXISTS (
-               SELECT 1 FROM dw.dim_date d
-               WHERE d.full_date = end_date
-           )
+        OR start_date IS NULL OR end_date IS NULL
+        OR NOT isfinite(start_date) OR NOT isfinite(end_date)
+        OR start_date > end_date
+        OR NOT EXISTS (
+        SELECT 1 FROM dw.dim_date d
+        WHERE d.full_date = start_date
+        )
+        OR NOT EXISTS (
+        SELECT 1 FROM dw.dim_date d
+        WHERE d.full_date = end_date
+        )
         """,
         "Chặn nếu loại chiến dịch hoặc khoảng ngày không hợp lệ.",
     )
@@ -442,7 +428,7 @@ def run_rules(conn, results):
         WHERE NOT EXISTS (
             SELECT 1 FROM q_coupons c
             WHERE c.campaign_id = r.campaign_id
-              AND c.coupon_upc = r.coupon_upc
+            AND c.coupon_upc = r.coupon_upc
         )
         """,
         "Chặn khi không tìm được cặp chiến dịch–coupon.",
@@ -456,7 +442,7 @@ def run_rules(conn, results):
         WHERE NOT EXISTS (
             SELECT 1 FROM q_campaigns c
             WHERE c.campaign_id = r.campaign_id
-              AND c.household_id = r.household_id
+            AND c.household_id = r.household_id
         )
         """,
         "Chặn để kiểm tra liên kết hộ nhận chiến dịch.",
@@ -468,16 +454,16 @@ def run_rules(conn, results):
         SELECT r.staging_row_id, r.redemption_date, r.campaign_id
         FROM q_coupon_redemptions r
         WHERE r.redemption_date IS NULL
-           OR NOT isfinite(r.redemption_date)
-           OR NOT EXISTS (
-               SELECT 1 FROM dw.dim_date d
-               WHERE d.full_date = r.redemption_date
-           )
-           OR NOT EXISTS (
-               SELECT 1 FROM q_campaign_descriptions c
-               WHERE c.campaign_id = r.campaign_id
-                 AND r.redemption_date BETWEEN c.start_date AND c.end_date
-           )
+        OR NOT isfinite(r.redemption_date)
+        OR NOT EXISTS (
+            SELECT 1 FROM dw.dim_date d
+            WHERE d.full_date = r.redemption_date
+        )
+        OR NOT EXISTS (
+            SELECT 1 FROM q_campaign_descriptions c
+            WHERE c.campaign_id = r.campaign_id
+            AND r.redemption_date BETWEEN c.start_date AND c.end_date
+        )
         """,
         "Chặn nếu ngày đổi coupon không hợp lệ hoặc ngoài chiến dịch.",
     )
@@ -530,11 +516,9 @@ def run_rules(conn, results):
         SELECT staging_row_id, display_location, mailer_location
         FROM q_promotions
         WHERE display_location IS NULL
-           OR display_location NOT IN
-              ('0','1','2','3','4','5','6','7','9','A')
-           OR mailer_location IS NULL
-           OR mailer_location NOT IN
-              ('0','A','C','D','F','H','J','L','P','X','Z')
+        OR display_location NOT IN ('0','1','2','3','4','5','6','7','9','A')
+        OR mailer_location IS NULL
+        OR mailer_location NOT IN ('0','A','C','D','F','H','J','L','P','X','Z')
         """,
         "Giữ mã gốc; gắn unknown flag, không tự coi là không khuyến mãi.",
     )
@@ -585,9 +569,7 @@ def main():
 
         run = conn.execute(
             """
-            SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+            SELECT source_batch_id, pipeline_version, scope_rule_version, scope_file_sha256, source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             """,

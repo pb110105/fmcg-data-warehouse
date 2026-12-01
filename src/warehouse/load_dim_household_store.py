@@ -2,10 +2,12 @@ import argparse
 from pathlib import Path
 from time import perf_counter
 from psycopg.types.json import Jsonb
-from time import perf_counterstaging.stg_
+from time import perf_counter
 from src.quality.check_dw_inputs import check_inputs, require
 from src.quality.check_dw_quality import create_normalized_views
 from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
+from src.common.database import connect_db
+from src.common.config import ROOT
 
 
 HOUSEHOLD_COLUMNS = [
@@ -84,7 +86,7 @@ def load_dimension(
         FROM dw.{table} d
         JOIN {expected_table} e USING ({key_list})
         WHERE ROW({target_values})
-              IS DISTINCT FROM ROW({expected_values})
+        IS DISTINCT FROM ROW({expected_values})
         """
     ).fetchone()[0]
 
@@ -213,9 +215,8 @@ def load_household_store(conn, run_id, scope_dir, raw_dir):
 
         run = conn.execute(
             """
-            SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+            SELECT source_batch_id, pipeline_version, scope_rule_version, scope_file_sha256,
+            source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -249,20 +250,18 @@ def load_household_store(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
-            SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+            SELECT COUNT(*),COUNT(DISTINCT rule_code), COUNT(*) FILTER (
+                WHERE severity = 'ERROR'
+                AND status = 'FAIL'
+            )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -277,10 +276,8 @@ def load_household_store(conn, run_id, scope_dir, raw_dir):
         conn.execute(
             """
             CREATE TEMP TABLE household_lookup ON COMMIT DROP AS
-            SELECT DISTINCT
-                   household_id, age, income,
-                   home_ownership, marital_status,
-                   household_size, household_comp, kids_count
+            SELECT DISTINCT household_id, age, income, home_ownership, marital_status,
+            household_size, household_comp, kids_count
             FROM q_demographics
             """
         )

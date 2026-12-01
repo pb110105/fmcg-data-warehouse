@@ -2,7 +2,9 @@ import argparse
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
-staging.stg_
+
+from src.common.config import ROOT
+from src.common.database import connect_db
 from src.quality.check_dw_inputs import check_inputs, require
 from src.quality.check_dw_quality import create_normalized_views
 from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
@@ -43,8 +45,8 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
         run = conn.execute(
             """
             SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+            scope_rule_version, scope_file_sha256,
+            source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -78,20 +80,20 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
             SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+                COUNT(DISTINCT rule_code),
+                COUNT(*) FILTER (
+                    WHERE severity = 'ERROR'
+                    AND status = 'FAIL'
+                )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -106,12 +108,8 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
         conn.execute(
             """
             CREATE TEMP TABLE expected_campaign ON COMMIT DROP AS
-            SELECT DISTINCT
-                   campaign_id,
-                   campaign_type,
-                   start_date,
-                   end_date,
-                   %s::bigint AS etl_batch_id
+            SELECT DISTINCT campaign_id, campaign_type, start_date, end_date,
+            %s::bigint AS etl_batch_id
             FROM q_campaign_descriptions
             """,
             (batch_id,),
@@ -123,14 +121,14 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM expected_campaign
             WHERE campaign_id IS NULL
-               OR BTRIM(campaign_id) = ''
-               OR campaign_type IS NULL
-               OR BTRIM(campaign_type) = ''
-               OR start_date IS NULL
-               OR end_date IS NULL
-               OR NOT isfinite(start_date)
-               OR NOT isfinite(end_date)
-               OR start_date > end_date
+            OR BTRIM(campaign_id) = ''
+            OR campaign_type IS NULL
+            OR BTRIM(campaign_type) = ''
+            OR start_date IS NULL
+            OR end_date IS NULL
+            OR NOT isfinite(start_date)
+            OR NOT isfinite(end_date)
+            OR start_date > end_date
             """,
             "Chiến dịch có mã, loại hoặc ngày không hợp lệ",
         )
@@ -207,9 +205,9 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM coupon_pairs
             WHERE campaign_id IS NULL
-               OR BTRIM(campaign_id) = ''
-               OR coupon_upc IS NULL
-               OR BTRIM(coupon_upc) = ''
+            OR BTRIM(campaign_id) = ''
+            OR coupon_upc IS NULL
+            OR BTRIM(coupon_upc) = ''
             """,
             "Coupon có khóa NULL hoặc rỗng",
         )
@@ -229,7 +227,7 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
             WHERE NOT EXISTS (
                 SELECT 1 FROM coupon_pairs c
                 WHERE c.campaign_id = r.campaign_id
-                  AND c.coupon_upc = r.coupon_upc
+                AND c.coupon_upc = r.coupon_upc
             )
             """,
             "Sử dụng coupon không khớp cặp chiến dịch–coupon",
@@ -251,7 +249,7 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
                 %s::bigint AS etl_batch_id
             FROM coupon_pairs c
             LEFT JOIN dw.dim_campaign d
-              ON d.campaign_id = c.campaign_id
+            ON d.campaign_id = c.campaign_id
             """,
             (batch_id,),
         )
@@ -286,8 +284,8 @@ def load_campaign_coupon(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM dw.dim_coupon c
             LEFT JOIN dw.dim_campaign d
-              ON d.campaign_key = c.campaign_key
-             AND d.campaign_id = c.campaign_id
+            ON d.campaign_key = c.campaign_key
+            AND d.campaign_id = c.campaign_id
             WHERE d.campaign_key IS NULL
             """,
             "Dim_Coupon liên kết sai Dim_Campaign",

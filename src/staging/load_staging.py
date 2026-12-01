@@ -58,7 +58,7 @@ def get_columns(conn, table):
         SELECT column_name, data_type
         FROM information_schema.columns
         WHERE table_schema = 'staging'
-          AND table_name = %s
+        AND table_name = %s
         ORDER BY ordinal_position
         """,
         (table,),
@@ -444,8 +444,8 @@ def run(conn, folder):
         SELECT etl_batch_id, status
         FROM audit.etl_batch
         WHERE dataset_name = %s
-          AND source_manifest_hash = %s
-          AND pipeline_version = %s
+        AND source_manifest_hash = %s
+        AND pipeline_version = %s
         ORDER BY
             CASE status
                 WHEN 'SUCCESS' THEN 0

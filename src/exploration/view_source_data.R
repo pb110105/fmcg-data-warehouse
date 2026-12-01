@@ -5,7 +5,7 @@ read_source <- function(filename) {
 
   if (!file.exists(path)) {
     stop("Không tìm thấy file: ", path,
-         "\nHãy chạy từ thư mục gốc fmcg-data-warehouse.")
+    "\nHãy chạy từ thư mục gốc fmcg-data-warehouse.")
   }
 
   if (grepl("\\.rds$", filename, ignore.case = TRUE)) {
@@ -17,7 +17,7 @@ read_source <- function(filename) {
 
   if (length(object_names) != 1L) {
     stop("File ", filename, " chứa nhiều đối tượng: ",
-         paste(object_names, collapse = ", "))
+    paste(object_names, collapse = ", "))
   }
 
   env[[object_names[1]]]

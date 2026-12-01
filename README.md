@@ -147,7 +147,6 @@ Power BI đã kết nối với PostgreSQL và thiết lập quan hệ giữa c�
 | Đường dẫn | Nội dung |
 |---|---|
 | `data/raw/complete_journey/` | Tám tệp dữ liệu nguồn |
-| `data/raw/README.md` | Hướng dẫn chuẩn bị dữ liệu nguồn |
 | `data/landing/fmcg_classification_v1_3/` | Kết quả và thông tin xác minh phân loại FMCG |
 | `src/common/` | Cấu hình và kết nối cơ sở dữ liệu dùng chung |
 | `src/exploration/` | Khảo sát dữ liệu nguồn |

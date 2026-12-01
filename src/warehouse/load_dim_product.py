@@ -2,7 +2,8 @@ import argparse
 from pathlib import Path
 from time import perf_counter
 from psycopg.types.json import Jsonb
-staging.stg_
+from src.common.config import ROOT
+from src.common.database import connect_db
 from src.quality.check_dw_inputs import check_inputs, require
 from src.quality.check_dw_quality import create_normalized_views
 from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
@@ -76,20 +77,18 @@ def load_product(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
-            SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+            SELECT COUNT(*), COUNT(DISTINCT rule_code),COUNT(*) FILTER (
+            WHERE severity = 'ERROR'
+            AND status = 'FAIL'
+            )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -105,14 +104,8 @@ def load_product(conn, run_id, scope_dir, raw_dir):
         conn.execute(
             """
             CREATE TEMP TABLE product_lookup ON COMMIT DROP AS
-            SELECT DISTINCT
-                   product_id,
-                   manufacturer_id,
-                   department,
-                   brand,
-                   product_category,
-                   product_type,
-                   package_size
+            SELECT DISTINCT product_id, manufacturer_id, department,brand,
+            product_category, product_type, package_size
             FROM q_products
             """
         )
@@ -223,7 +216,7 @@ def load_product(conn, run_id, scope_dir, raw_dir):
             FROM dw.dim_product d
             JOIN expected_product e USING (product_id)
             WHERE ROW({target_values})
-                  IS DISTINCT FROM ROW({expected_values})
+            IS DISTINCT FROM ROW({expected_values})
             """
         ).fetchone()[0]
 
@@ -306,10 +299,10 @@ def load_product(conn, run_id, scope_dir, raw_dir):
         summary = conn.execute(
             """
             SELECT scope_status,
-                   COUNT(*) AS product_count,
-                   COUNT(*) FILTER (
-                       WHERE source_lookup_missing_flag
-                   ) AS missing_lookup_count
+                COUNT(*) AS product_count,
+                COUNT(*) FILTER (
+                    WHERE source_lookup_missing_flag
+                ) AS missing_lookup_count
             FROM dw.dim_product
             GROUP BY scope_status
             ORDER BY scope_status

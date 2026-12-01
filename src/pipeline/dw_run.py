@@ -51,11 +51,11 @@ def start_run(conn, batch_id, scope_dir, raw_dir, force_rerun=False):
         running = conn.execute(
             """
             SELECT dw_load_id,
-                   source_batch_id,
-                   pipeline_version,
-                   scope_rule_version,
-                   scope_file_sha256,
-                   source_calendar_id
+            source_batch_id,
+            pipeline_version,
+            scope_rule_version,
+            scope_file_sha256,
+            source_calendar_id
             FROM audit.dw_load
             WHERE status = 'RUNNING'
             ORDER BY dw_load_id
@@ -83,11 +83,11 @@ def start_run(conn, batch_id, scope_dir, raw_dir, force_rerun=False):
             SELECT dw_load_id
             FROM audit.dw_load
             WHERE source_batch_id = %s
-              AND pipeline_version = %s
-              AND scope_rule_version = %s
-              AND scope_file_sha256 = %s
-              AND source_calendar_id = %s
-              AND status = 'SUCCESS'
+            AND pipeline_version = %s
+            AND scope_rule_version = %s
+            AND scope_file_sha256 = %s
+            AND source_calendar_id = %s
+            AND status = 'SUCCESS'
             ORDER BY dw_load_id DESC
             LIMIT 1
             """,
@@ -221,15 +221,15 @@ def show_status(conn, dw_load_id):
         cur.execute(
             """
             SELECT dw_load_id,
-                   source_batch_id,
-                   pipeline_version,
-                   scope_rule_version,
-                   scope_file_sha256,
-                   source_calendar_id,
-                   status,
-                   started_at,
-                   finished_at,
-                   error_message
+            source_batch_id,
+            pipeline_version,
+            scope_rule_version,
+            scope_file_sha256,
+            source_calendar_id,
+            status,
+            started_at,
+            finished_at,
+            error_message
             FROM audit.dw_load
             WHERE dw_load_id = %s
             """,
@@ -257,8 +257,8 @@ def finish_run(conn, dw_load_id):
         run = conn.execute(
             """
             SELECT source_batch_id, status,
-                   pipeline_version, scope_rule_version,
-                   scope_file_sha256, source_calendar_id
+            pipeline_version, scope_rule_version,
+            scope_file_sha256, source_calendar_id
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -300,12 +300,11 @@ def finish_run(conn, dw_load_id):
         def latest_result(rule_code):
             return conn.execute(
                 """
-                SELECT dq_result_id, status, affected_rows,
-                       details, checked_at
+                SELECT dq_result_id, status, affected_rows, details, checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND rule_code = %s
+                AND etl_batch_id = %s
+                AND rule_code = %s
                 ORDER BY checked_at DESC, dq_result_id DESC
                 LIMIT 1
                 """,
@@ -346,17 +345,15 @@ def finish_run(conn, dw_load_id):
 
         reconciliation = conn.execute(
             """
-            SELECT COUNT(*),
-                   COUNT(DISTINCT metric_name),
-                   COUNT(*) FILTER (
-                       WHERE status <> 'PASS'
-                          OR source_value <> target_value
-                   )
+            SELECT COUNT(*), COUNT(DISTINCT metric_name), COUNT(*) FILTER (
+            WHERE status <> 'PASS'
+            OR source_value <> target_value
+            )
             FROM audit.reconciliation_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND metric_name LIKE 'DW_VERIFY_V1.%%'
-              AND checked_at = %s
+            AND etl_batch_id = %s
+            AND metric_name LIKE 'DW_VERIFY_V1.%%'
+            AND checked_at = %s
             """,
             (dw_load_id, batch_id, verify[4]),
         ).fetchone()
@@ -392,8 +389,8 @@ def finish_run(conn, dw_load_id):
                 SELECT 1
                 FROM audit.data_quality_result
                 WHERE etl_batch_id = %s
-                  AND RIGHT(rule_code, 8) = '_LOAD_V1'
-                  AND checked_at >= %s
+                AND RIGHT(rule_code, 8) = '_LOAD_V1'
+                AND checked_at >= %s
             )
             """,
             (batch_id, verify[4]),
@@ -410,10 +407,10 @@ def finish_run(conn, dw_load_id):
                 SELECT 1
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND severity = 'ERROR'
-                  AND status = 'FAIL'
-                  AND checked_at >= %s
+                AND etl_batch_id = %s
+                AND severity = 'ERROR'
+                AND status = 'FAIL'
+                AND checked_at >= %s
             )
             """,
             (dw_load_id, batch_id, verify[4]),
@@ -455,7 +452,7 @@ def finish_run(conn, dw_load_id):
                 finished_at = clock_timestamp(),
                 error_message = NULL
             WHERE dw_load_id = %s
-              AND status = 'RUNNING'
+            AND status = 'RUNNING'
             """,
             (dw_load_id,),
         )
@@ -524,7 +521,6 @@ def main():
         elif args.command == "finish":
             finish_run(conn, args.dw_load_id)
             show_status(conn, args.dw_load_id)
-
 
 if __name__ == "__main__":
     main()

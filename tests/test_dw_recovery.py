@@ -102,8 +102,8 @@ def run_test(conn, run_id):
             SELECT status
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND rule_code = 'DW_VERIFY_V1'
+            AND etl_batch_id = %s
+            AND rule_code = 'DW_VERIFY_V1'
             ORDER BY checked_at DESC, dq_result_id DESC
             LIMIT 1
             """,
@@ -148,10 +148,10 @@ def run_test(conn, run_id):
                     SELECT column_name
                     FROM information_schema.columns
                     WHERE table_schema = 'dw'
-                      AND table_name = %s
-                      AND is_identity = 'NO'
-                      AND is_generated = 'NEVER'
-                      AND column_name <> 'loaded_at'
+                    AND table_name = %s
+                    AND is_identity = 'NO'
+                    AND is_generated = 'NEVER'
+                    AND column_name <> 'loaded_at'
                     ORDER BY ordinal_position
                     """,
                     (table,),

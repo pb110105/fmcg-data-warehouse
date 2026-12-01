@@ -68,13 +68,12 @@ def verify_sales_mart(conn, view_name):
 def verify_campaign_mart(conn):
     source = conn.execute(
         """
-        SELECT
-            (SELECT COUNT(*)
-             FROM dw.bridge_campaign_household),
-            (SELECT COALESCE(SUM(redemption_record_count), 0)
-             FROM dw.fact_coupon_redemption),
-            (SELECT COUNT(*)
-             FROM dw.dim_campaign)
+        SELECT (SELECT COUNT(*)
+        FROM dw.bridge_campaign_household),
+        (SELECT COALESCE(SUM(redemption_record_count), 0)
+        FROM dw.fact_coupon_redemption),
+        (SELECT COUNT(*)
+        FROM dw.dim_campaign)
         """
     ).fetchone()
 
@@ -98,8 +97,8 @@ def verify_campaign_mart(conn):
         SELECT COUNT(*)
         FROM mart.v_campaign_coupon_summary
         WHERE redeeming_household_count > recipient_household_count
-           OR redeeming_household_count > redemption_record_count
-           OR redeemed_coupon_count > redemption_record_count
+        OR redeeming_household_count > redemption_record_count
+        OR redeemed_coupon_count > redemption_record_count
         """
     ).fetchone()[0]
 

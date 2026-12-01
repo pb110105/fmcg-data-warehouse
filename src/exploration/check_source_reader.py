@@ -9,7 +9,6 @@ EXPECTED_ROWS = {
     "transactions.rds": 1469307,
 }
 
-
 def main():
     for filename, expected_rows in EXPECTED_ROWS.items():
         path = DATA_DIR / filename

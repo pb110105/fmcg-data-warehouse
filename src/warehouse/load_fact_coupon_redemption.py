@@ -2,7 +2,9 @@ import argparse
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
-staging.stg_
+
+from src.common.config import ROOT
+from src.common.database import connect_db
 from src.quality.check_dw_inputs import check_inputs, require
 from src.quality.check_dw_quality import create_normalized_views
 from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
@@ -37,8 +39,8 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
         run = conn.execute(
             """
             SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+                scope_rule_version, scope_file_sha256,
+                source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -72,20 +74,18 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
-            SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+            SELECT COUNT(*),COUNT(DISTINCT rule_code),COUNT(*) FILTER (
+                WHERE severity = 'ERROR'
+                AND status = 'FAIL'
+            )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -111,13 +111,13 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM q_coupon_redemptions
             WHERE household_id IS NULL
-               OR BTRIM(household_id) = ''
-               OR campaign_id IS NULL
-               OR BTRIM(campaign_id) = ''
-               OR coupon_upc IS NULL
-               OR BTRIM(coupon_upc) = ''
-               OR redemption_date IS NULL
-               OR NOT isfinite(redemption_date)
+            OR BTRIM(household_id) = ''
+            OR campaign_id IS NULL
+            OR BTRIM(campaign_id) = ''
+            OR coupon_upc IS NULL
+            OR BTRIM(coupon_upc) = ''
+            OR redemption_date IS NULL
+            OR NOT isfinite(redemption_date)
             """
         ).fetchone()[0]
 
@@ -127,11 +127,9 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
             """
             SELECT COUNT(*)
             FROM (
-                SELECT household_id, campaign_id,
-                       coupon_upc, redemption_date
+                SELECT household_id, campaign_id,coupon_upc, redemption_date
                 FROM q_coupon_redemptions
-                GROUP BY household_id, campaign_id,
-                         coupon_upc, redemption_date
+                GROUP BY household_id, campaign_id,coupon_upc, redemption_date
                 HAVING COUNT(*) > 1
             ) x
             """
@@ -158,36 +156,35 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
                 c.campaign_key AS coupon_campaign_key
             FROM q_coupon_redemptions r
             LEFT JOIN dw.dim_household h
-              ON h.household_id = r.household_id
-             AND h.etl_batch_id = %s
+            ON h.household_id = r.household_id
+            AND h.etl_batch_id = %s
             LEFT JOIN dw.dim_campaign g
-              ON g.campaign_id = r.campaign_id
-             AND g.etl_batch_id = %s
+            ON g.campaign_id = r.campaign_id
+            AND g.etl_batch_id = %s
             LEFT JOIN dw.dim_coupon c
-              ON c.campaign_id = r.campaign_id
-             AND c.coupon_upc = r.coupon_upc
-             AND c.etl_batch_id = %s
+            ON c.campaign_id = r.campaign_id
+            AND c.coupon_upc = r.coupon_upc
+            AND c.etl_batch_id = %s
             LEFT JOIN dw.dim_date d
-              ON d.full_date = r.redemption_date
+            ON d.full_date = r.redemption_date
             """,
             (batch_id, batch_id, batch_id, batch_id),
         )
 
         mapped_count, invalid_mapping = conn.execute(
             """
-            SELECT COUNT(*),
-                   COUNT(*) FILTER (
-                       WHERE household_key IS NULL
-                          OR coupon_key IS NULL
-                          OR campaign_key IS NULL
-                          OR redemption_date_key IS NULL
-                          OR coupon_campaign_key
-                             IS DISTINCT FROM campaign_key
-                          OR start_date IS NULL
-                          OR end_date IS NULL
-                          OR redemption_date NOT BETWEEN
-                             start_date AND end_date
-                   )
+            SELECT COUNT(*),COUNT(*) FILTER (
+                WHERE household_key IS NULL
+                OR coupon_key IS NULL
+                OR campaign_key IS NULL
+                OR redemption_date_key IS NULL
+                OR coupon_campaign_key
+                IS DISTINCT FROM campaign_key
+                OR start_date IS NULL
+                OR end_date IS NULL
+                OR redemption_date NOT BETWEEN
+                start_date AND end_date
+                )
             FROM mapped_redemption
             """
         ).fetchone()
@@ -209,8 +206,8 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
                 SELECT 1
                 FROM dw.bridge_campaign_household b
                 WHERE b.campaign_key = r.campaign_key
-                  AND b.household_key = r.household_key
-                  AND b.etl_batch_id = r.etl_batch_id
+                AND b.household_key = r.household_key
+                AND b.etl_batch_id = r.etl_batch_id
             )
             """
         ).fetchone()[0]
@@ -258,8 +255,8 @@ def load_redemptions(conn, run_id, scope_dir, raw_dir):
         households, campaigns, coupons = conn.execute(
             """
             SELECT COUNT(DISTINCT household_key),
-                   COUNT(DISTINCT campaign_key),
-                   COUNT(DISTINCT coupon_key)
+                COUNT(DISTINCT campaign_key),
+                COUNT(DISTINCT coupon_key)
             FROM dw.fact_coupon_redemption
             """
         ).fetchone()

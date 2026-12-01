@@ -3,7 +3,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
-staging.stg_
+from src.common.config import ROOT
+from src.common.database import connect_db
 from src.quality.check_dw_inputs import check_inputs, require
 from src.pipeline.dw_run import acquire_lock, PIPELINE_VERSION
 
@@ -57,9 +58,7 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
 
         run = conn.execute(
             """
-            SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+            SELECT source_batch_id, pipeline_version, scope_rule_version, scope_file_sha256, source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -93,20 +92,18 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
-            SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+            SELECT COUNT(*), COUNT(DISTINCT rule_code),
+            COUNT(*) FILTER (WHERE severity = 'ERROR'
+            AND status = 'FAIL'
+            )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -141,18 +138,17 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             FROM input_scope_check c
             LEFT JOIN dw.dim_product p USING (product_id)
             WHERE p.product_key IS NULL
-               OR p.scope_status IS DISTINCT FROM c.scope_status
+            OR p.scope_status IS DISTINCT FROM c.scope_status
             """
         )
         record("product.scope_vs_csv", 0, scope_difference)
 
         extras, invalid_extras = conn.execute(
             """
-            SELECT COUNT(*),
-                   COUNT(*) FILTER (
-                       WHERE p.scope_status <> 'REVIEW'
-                          OR NOT p.source_lookup_missing_flag
-                   )
+            SELECT COUNT(*), COUNT(*) FILTER (
+            WHERE p.scope_status <> 'REVIEW'
+            OR NOT p.source_lookup_missing_flag
+            )
             FROM dw.dim_product p
             WHERE NOT EXISTS (
                 SELECT 1
@@ -187,10 +183,10 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
                 FROM dw.{table} f
                 LEFT JOIN dw.dim_product p USING (product_key)
                 LEFT JOIN input_scope_check c
-                  ON c.product_id = p.product_id
+                ON c.product_id = p.product_id
                 WHERE p.product_key IS NULL
-                   OR c.scope_status IS DISTINCT FROM 'IN_SCOPE'
-                   OR p.source_lookup_missing_flag
+                OR c.scope_status IS DISTINCT FROM 'IN_SCOPE'
+                OR p.source_lookup_missing_flag
                 """
             )
             record(f"{table}.invalid_scope", 0, bad_scope)
@@ -224,7 +220,7 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             JOIN pg_class t ON t.oid = c.conrelid
             JOIN pg_namespace n ON n.oid = t.relnamespace
             WHERE n.nspname = 'dw'
-              AND NOT c.convalidated
+            AND NOT c.convalidated
             """
         )
         record("constraints.not_validated", 0, invalid_constraints)
@@ -237,35 +233,34 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             JOIN pg_namespace n ON n.oid = t.relnamespace
             LEFT JOIN pg_index i ON i.indexrelid = c.conindid
             WHERE n.nspname = 'dw'
-              AND c.contype IN ('p', 'u')
-              AND (
-                  i.indexrelid IS NULL
-                  OR NOT i.indisvalid
-                  OR NOT i.indisready
-                  OR NOT i.indisunique
-              )
+            AND c.contype IN ('p', 'u')
+            AND (
+                i.indexrelid IS NULL
+                OR NOT i.indisvalid
+                OR NOT i.indisready
+                OR NOT i.indisunique
+            )
             """
         )
         record("constraints.invalid_key_indexes", 0, invalid_indexes)
 
         fk_queries = conn.execute(
             """
-            SELECT c.conname,
-                   format(
-                       'SELECT COUNT(*) FROM %s d WHERE %s '
-                       'AND NOT EXISTS '
-                       '(SELECT 1 FROM %s p WHERE %s)',
-                       c.conrelid::regclass,
-                       string_agg(
-                           format('d.%I IS NOT NULL', a.attname),
-                           ' AND ' ORDER BY k.ord
-                       ),
-                       c.confrelid::regclass,
-                       string_agg(
-                           format('p.%I = d.%I', b.attname, a.attname),
-                           ' AND ' ORDER BY k.ord
-                       )
-                   )
+            SELECT c.conname, format(
+                'SELECT COUNT(*) FROM %s d WHERE %s '
+                'AND NOT EXISTS '
+                '(SELECT 1 FROM %s p WHERE %s)',
+                c.conrelid::regclass,
+                string_agg(
+                    format('d.%I IS NOT NULL', a.attname),
+                    ' AND ' ORDER BY k.ord
+                ),
+                c.confrelid::regclass,
+                string_agg(
+                    format('p.%I = d.%I', b.attname, a.attname),
+                    ' AND ' ORDER BY k.ord
+                )
+            )
             FROM pg_constraint c
             JOIN pg_class t ON t.oid = c.conrelid
             JOIN pg_namespace n ON n.oid = t.relnamespace
@@ -273,13 +268,13 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
                 unnest(c.conkey, c.confkey) WITH ORDINALITY
                 AS k(src_col, dst_col, ord)
             JOIN pg_attribute a
-              ON a.attrelid = c.conrelid
-             AND a.attnum = k.src_col
+            ON a.attrelid = c.conrelid
+            AND a.attnum = k.src_col
             JOIN pg_attribute b
-              ON b.attrelid = c.confrelid
-             AND b.attnum = k.dst_col
+            ON b.attrelid = c.confrelid
+            AND b.attnum = k.dst_col
             WHERE n.nspname = 'dw'
-              AND c.contype = 'f'
+            AND c.contype = 'f'
             GROUP BY c.oid, c.conname, c.conrelid, c.confrelid
             ORDER BY c.conname
             """
@@ -310,7 +305,7 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             from staging.stg_transactions t
             JOIN input_scope_check c USING (product_id)
             WHERE t.etl_batch_id = %s
-              AND c.scope_status = 'IN_SCOPE'
+            AND c.scope_status = 'IN_SCOPE'
             """,
             (batch_id,),
         ).fetchone()
@@ -342,14 +337,14 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             LEFT JOIN dw.dim_date d USING (date_key)
             LEFT JOIN dw.dim_week w USING (week_key)
             WHERE d.full_date IS DISTINCT FROM
-                  (f.transaction_timestamp
-                   AT TIME ZONE 'America/New_York')::date
-               OR w.week_key IS NULL
-               OR w.source_calendar_id IS DISTINCT FROM 'CJ_2017'
-               OR d.full_date NOT BETWEEN
-                  DATE '2017-01-01' AND DATE '2017-12-31'
-               OR d.full_date NOT BETWEEN
-                  w.coverage_start_date AND w.coverage_end_date
+            (f.transaction_timestamp
+            AT TIME ZONE 'America/New_York')::date
+            OR w.week_key IS NULL
+            OR w.source_calendar_id IS DISTINCT FROM 'CJ_2017'
+            OR d.full_date NOT BETWEEN
+            DATE '2017-01-01' AND DATE '2017-12-31'
+            OR d.full_date NOT BETWEEN
+            w.coverage_start_date AND w.coverage_end_date
             """
         )
         record("sales.date_week_mapping", 0, wrong_dates)
@@ -359,13 +354,13 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM dw.dim_week
             WHERE source_calendar_id <> 'CJ_2017'
-               OR week_start_date <>
-                  DATE '2016-12-26' + (source_week - 1) * 7
-               OR week_end_date <> week_start_date + 6
-               OR coverage_start_date <>
-                  GREATEST(week_start_date, DATE '2017-01-01')
-               OR coverage_end_date <>
-                  LEAST(week_end_date, DATE '2017-12-31')
+            OR week_start_date <>
+                DATE '2016-12-26' + (source_week - 1) * 7
+            OR week_end_date <> week_start_date + 6
+            OR coverage_start_date <>
+                GREATEST(week_start_date, DATE '2017-01-01')
+            OR coverage_end_date <>
+                LEAST(week_end_date, DATE '2017-12-31')
             """
         )
         record("week.calendar_mapping", 0, wrong_weeks)
@@ -378,7 +373,7 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             from staging.stg_promotions p
             JOIN input_scope_check c USING (product_id)
             WHERE p.etl_batch_id = %s
-              AND c.scope_status = 'IN_SCOPE'
+            AND c.scope_status = 'IN_SCOPE'
             """,
             (batch_id,),
         )
@@ -403,16 +398,14 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
         )
         joined = conn.execute(
             f"""
-            SELECT COUNT(*),
-                   {joined_sums},
-                   COUNT(*) FILTER (
-                       WHERE p.promotion_weekly_key IS NULL
-                   )
+            SELECT COUNT(*),{joined_sums}, COUNT(*) FILTER (
+            WHERE p.promotion_weekly_key IS NULL
+            )
             FROM dw.fact_sales f
             LEFT JOIN dw.fact_promotion_weekly p
-              ON p.product_key = f.product_key
-             AND p.store_key = f.store_key
-             AND p.week_key = f.week_key
+            ON p.product_key = f.product_key
+            AND p.store_key = f.store_key
+            AND p.week_key = f.week_key
             """
         ).fetchone()
 
@@ -458,18 +451,18 @@ def verify_dw(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM dw.fact_coupon_redemption r
             LEFT JOIN dw.dim_date d
-              ON d.date_key = r.redemption_date_key
+            ON d.date_key = r.redemption_date_key
             LEFT JOIN dw.dim_campaign c
-              ON c.campaign_key = r.campaign_key
+            ON c.campaign_key = r.campaign_key
             WHERE d.date_key IS NULL
-               OR c.campaign_key IS NULL
-               OR d.full_date NOT BETWEEN c.start_date AND c.end_date
-               OR NOT EXISTS (
-                   SELECT 1
-                   FROM dw.bridge_campaign_household b
-                   WHERE b.campaign_key = r.campaign_key
-                     AND b.household_key = r.household_key
-               )
+            OR c.campaign_key IS NULL
+            OR d.full_date NOT BETWEEN c.start_date AND c.end_date
+            OR NOT EXISTS (
+                SELECT 1
+                FROM dw.bridge_campaign_household b
+                WHERE b.campaign_key = r.campaign_key
+                AND b.household_key = r.household_key
+            )
             """
         )
         record("redemption.invalid_links_dates", 0, invalid_redemptions)

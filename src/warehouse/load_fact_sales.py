@@ -2,16 +2,18 @@ import argparse
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
+
+from src.common.config import ROOT
+from src.common.database import connect_db
+from src.quality.check_dw_inputs import check_inputs, require, EXPECTED
+from src.quality.check_dw_quality import create_normalized_views
+from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
 from src.warehouse.load_dim_household_store import (
     load_dimension,
     print_load_result,
     progress_start,
     progress_done,
-)staging.stg_
-from src.quality.check_dw_inputs import check_inputs, require, EXPECTED
-from src.quality.check_dw_quality import create_normalized_views
-from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
-from src.warehouse.load_dim_household_store import load_dimension
+)
 
 
 MONEY = [
@@ -47,8 +49,8 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
         run = conn.execute(
             """
             SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+            scope_rule_version, scope_file_sha256,
+            source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -82,20 +84,18 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
-            SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+            SELECT COUNT(*),COUNT(DISTINCT rule_code),COUNT(*) FILTER (
+                WHERE severity = 'ERROR'
+                AND status = 'FAIL'
+            )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -132,10 +132,10 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
                 SELECT COUNT(*)
                 FROM sales_in_scope
                 WHERE {column} IS NULL
-                   OR {column}::text IN (
-                       'NaN', 'Infinity', '-Infinity'
-                   )
-                   OR {column} < 0
+                OR {column}::text IN (
+                    'NaN', 'Infinity', '-Infinity'
+                )
+                OR {column} < 0
                 """
             ).fetchone()[0]
 
@@ -161,7 +161,7 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
                             {column} * 100
                             - ROUND({column} * 100)
                         ) > 0
-                          AND ABS(
+                        AND ABS(
                             {column} * 100
                             - ROUND({column} * 100)
                         ) < 0.000001
@@ -182,10 +182,10 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
             FROM sales_in_scope t
             LEFT JOIN dw.dim_product p USING (product_id)
             WHERE p.product_key IS NULL
-               OR p.scope_status <> 'IN_SCOPE'
-               OR p.source_lookup_missing_flag
-               OR p.scope_rule_version <> %s
-               OR p.etl_batch_id <> %s
+            OR p.scope_status <> 'IN_SCOPE'
+            OR p.source_lookup_missing_flag
+            OR p.scope_rule_version <> %s
+            OR p.etl_batch_id <> %s
             """,
             (metadata["scope_rule_version"], batch_id),
         ).fetchone()[0]
@@ -200,8 +200,8 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
             SELECT COUNT(*)
             FROM sales_in_scope
             WHERE transaction_timestamp IS NULL
-               OR NOT isfinite(transaction_timestamp)
-               OR week IS NULL
+            OR NOT isfinite(transaction_timestamp)
+            OR week IS NULL
             """
         ).fetchone()[0]
 
@@ -227,23 +227,23 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
                 %s::bigint AS etl_batch_id
             FROM sales_in_scope t
             LEFT JOIN dw.dim_product p
-              ON p.product_id = t.product_id
+            ON p.product_id = t.product_id
             LEFT JOIN dw.dim_household h
-              ON h.household_id = t.household_id
-             AND h.etl_batch_id = %s
+            ON h.household_id = t.household_id
+            AND h.etl_batch_id = %s
             LEFT JOIN dw.dim_store s
-              ON s.store_id = t.store_id
-             AND s.etl_batch_id = %s
+            ON s.store_id = t.store_id
+            AND s.etl_batch_id = %s
             LEFT JOIN dw.dim_date d
-              ON d.full_date = (
-                  t.transaction_timestamp
-                  AT TIME ZONE 'America/New_York'
-              )::date
+            ON d.full_date = (
+                t.transaction_timestamp
+                AT TIME ZONE 'America/New_York'
+            )::date
             LEFT JOIN dw.dim_week w
-              ON w.source_calendar_id = %s
-             AND w.source_week = t.week
-             AND d.full_date BETWEEN
-                 w.coverage_start_date AND w.coverage_end_date
+            ON w.source_calendar_id = %s
+            AND w.source_week = t.week
+            AND d.full_date BETWEEN
+            w.coverage_start_date AND w.coverage_end_date
             """,
             (
                 metadata["scope_rule_version"],
@@ -256,16 +256,15 @@ def load_sales(conn, run_id, scope_dir, raw_dir):
 
         mapped_count, missing = conn.execute(
             """
-            SELECT COUNT(*),
-                   COUNT(*) FILTER (
-                       WHERE basket_id IS NULL
-                          OR BTRIM(basket_id) = ''
-                          OR product_key IS NULL
-                          OR household_key IS NULL
-                          OR store_key IS NULL
-                          OR date_key IS NULL
-                          OR week_key IS NULL
-                   )
+            SELECT COUNT(*),COUNT(*) FILTER (
+                WHERE basket_id IS NULL
+                OR BTRIM(basket_id) = ''
+                OR product_key IS NULL
+                OR household_key IS NULL
+                OR store_key IS NULL
+                OR date_key IS NULL
+                OR week_key IS NULL
+            )
             FROM expected_sales
             """
         ).fetchone()

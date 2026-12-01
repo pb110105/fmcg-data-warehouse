@@ -2,17 +2,15 @@ import argparse
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
-from src.warehouse.load_dim_household_store import (
-    load_dimension,
-    print_load_result,
-    progress_start,
-    progress_done,
-)staging.stg_
+
+from src.common.config import ROOT
+from src.common.database import connect_db
 from src.quality.check_dw_inputs import check_inputs, require
 from src.quality.check_dw_quality import create_normalized_views
 from src.pipeline.dw_run import acquire_lock, mark_failed, PIPELINE_VERSION
 from src.warehouse.load_dim_household_store import (
     load_dimension,
+    print_load_result,
     progress_start,
     progress_done,
 )
@@ -42,8 +40,8 @@ def load_promotions(conn, run_id, scope_dir, raw_dir):
         run = conn.execute(
             """
             SELECT source_batch_id, pipeline_version,
-                   scope_rule_version, scope_file_sha256,
-                   source_calendar_id, status
+            scope_rule_version, scope_file_sha256,
+            source_calendar_id, status
             FROM audit.dw_load
             WHERE dw_load_id = %s
             FOR UPDATE
@@ -77,20 +75,18 @@ def load_promotions(conn, run_id, scope_dir, raw_dir):
                 SELECT MAX(checked_at) AS checked_at
                 FROM audit.data_quality_result
                 WHERE dw_load_id = %s
-                  AND etl_batch_id = %s
-                  AND LEFT(rule_code, 6) = 'DQ_V1_'
+                AND etl_batch_id = %s
+                AND LEFT(rule_code, 6) = 'DQ_V1_'
             )
-            SELECT COUNT(*),
-                   COUNT(DISTINCT rule_code),
-                   COUNT(*) FILTER (
-                       WHERE severity = 'ERROR'
-                         AND status = 'FAIL'
-                   )
+            SELECT COUNT(*),COUNT(DISTINCT rule_code),COUNT(*) FILTER (
+            WHERE severity = 'ERROR'
+            AND status = 'FAIL'
+            )
             FROM audit.data_quality_result
             WHERE dw_load_id = %s
-              AND etl_batch_id = %s
-              AND LEFT(rule_code, 6) = 'DQ_V1_'
-              AND checked_at = (SELECT checked_at FROM latest)
+            AND etl_batch_id = %s
+            AND LEFT(rule_code, 6) = 'DQ_V1_'
+            AND checked_at = (SELECT checked_at FROM latest)
             """,
             (run_id, batch_id, run_id, batch_id),
         ).fetchone()
@@ -231,10 +227,10 @@ def load_promotions(conn, run_id, scope_dir, raw_dir):
             FROM promotion_grouped g
             LEFT JOIN dw.dim_product p USING (product_id)
             WHERE p.product_key IS NULL
-               OR p.scope_status <> 'IN_SCOPE'
-               OR p.source_lookup_missing_flag
-               OR p.scope_rule_version <> %s
-               OR p.etl_batch_id <> %s
+            OR p.scope_status <> 'IN_SCOPE'
+            OR p.source_lookup_missing_flag
+            OR p.scope_rule_version <> %s
+            OR p.etl_batch_id <> %s
             """,
             (metadata["scope_rule_version"], batch_id),
         ).fetchone()[0]
@@ -261,13 +257,13 @@ def load_promotions(conn, run_id, scope_dir, raw_dir):
                 %s::bigint AS etl_batch_id
             FROM promotion_grouped g
             LEFT JOIN dw.dim_product p
-              ON p.product_id = g.product_id
+            ON p.product_id = g.product_id
             LEFT JOIN dw.dim_store s
-              ON s.store_id = g.store_id
-             AND s.etl_batch_id = %s
+            ON s.store_id = g.store_id
+            AND s.etl_batch_id = %s
             LEFT JOIN dw.dim_week w
-              ON w.source_calendar_id = %s
-             AND w.source_week = g.week
+            ON w.source_calendar_id = %s
+            AND w.source_week = g.week
             """,
             (
                 metadata["scope_rule_version"],
@@ -279,12 +275,11 @@ def load_promotions(conn, run_id, scope_dir, raw_dir):
 
         mapped_count, missing_keys = conn.execute(
             """
-            SELECT COUNT(*),
-                   COUNT(*) FILTER (
-                       WHERE product_key IS NULL
-                          OR store_key IS NULL
-                          OR week_key IS NULL
-                   )
+            SELECT COUNT(*),COUNT(*) FILTER (
+                WHERE product_key IS NULL
+                OR store_key IS NULL
+                OR week_key IS NULL
+                )
             FROM expected_promotion
             """
         ).fetchone()
