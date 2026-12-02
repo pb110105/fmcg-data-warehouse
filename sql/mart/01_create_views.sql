@@ -66,32 +66,21 @@ redemptions AS (
     GROUP BY campaign_key
 )
 SELECT
-    c.campaign_key,
-    c.campaign_id,
-    c.campaign_type,
-    c.start_date,
-    c.end_date,
-
+    c.campaign_key, c.campaign_id, c.campaign_type, c.start_date, c.end_date,
     COALESCE(h.recipient_household_count, 0)
         AS recipient_household_count,
-
     COALESCE(r.redeeming_household_count, 0)
         AS redeeming_household_count,
-
     COALESCE(r.redemption_record_count, 0)
         AS redemption_record_count,
-
     COALESCE(r.redeemed_coupon_count, 0)
         AS redeemed_coupon_count,
-
     COALESCE(r.redeeming_household_count, 0)::numeric
         / NULLIF(h.recipient_household_count, 0)
         AS household_redemption_rate,
-
     COALESCE(r.redemption_record_count, 0)::numeric
         / NULLIF(r.redeeming_household_count, 0)
         AS records_per_redeeming_household
-
 FROM dw.dim_campaign c
 LEFT JOIN recipients h USING (campaign_key)
 LEFT JOIN redemptions r USING (campaign_key);

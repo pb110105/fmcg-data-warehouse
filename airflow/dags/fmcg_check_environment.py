@@ -36,7 +36,7 @@ import psycopg
 
 sys.path.insert(0, "/opt/fmcg")
 
-	from src.staging.load_staging import connect_db
+from src.common.database import connect_db
 
 required_paths = [
     "/opt/fmcg/src/pipeline/dw_run.py",

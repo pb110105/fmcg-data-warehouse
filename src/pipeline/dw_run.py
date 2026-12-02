@@ -25,7 +25,6 @@ def acquire_lock(conn):
 
 
 def start_run(conn, batch_id, scope_dir, raw_dir, force_rerun=False):
-    # Khóa được giữ đến khi đóng kết nối.
     acquire_lock(conn)
 
     with conn.transaction():
